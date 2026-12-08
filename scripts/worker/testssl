@@ -1,0 +1,10 @@
+#!/bin/sh
+# testssl: UMBRA worker entry point for TLS posture scanning.
+#
+# Shadows the real script (kept off PATH at /opt/testssl/testssl.sh) so the agent
+# cannot accidentally run it on the no-route direct path and mistake a connect
+# failure for a TLS finding. All target connections go through the SOCKS5 raw-TCP
+# relay via umbra-proxychains, so testssl sees the target's real certificate,
+# protocol versions and cipher suites, and the handshake is recorded as evidence.
+set -eu
+exec umbra-proxychains /opt/testssl/testssl.sh --connect-timeout 10 --openssl-timeout 10 "$@"
