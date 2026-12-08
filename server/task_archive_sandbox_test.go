@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"testing"
 
-	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
+	pgdb "github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 type archiveSandboxClient struct {
@@ -26,8 +26,8 @@ func (c *archiveSandboxClient) Delete(ctx context.Context, id string) (sandbox.D
 func newArchiveSandboxFixture(t *testing.T) (*Server, *Task, int64, string) {
 	t.Helper()
 	skipWithoutDSN(t)
-	t.Setenv("ARTEX_CONFIG", filepath.Join(t.TempDir(), "absent.json"))
-	t.Setenv("ARTEX_JWT_KEY_DIR", t.TempDir())
+	t.Setenv("UMBRA_CONFIG", filepath.Join(t.TempDir(), "absent.json"))
+	t.Setenv("UMBRA_JWT_KEY_DIR", t.TempDir())
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)

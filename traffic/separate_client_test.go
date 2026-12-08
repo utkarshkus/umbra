@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Autumn-27/artex/egress"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
+	"github.com/utkarshkus/umbra/egress"
 )
 
 // go-mitmproxy dials one upstream connection per client connection, for the

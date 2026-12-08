@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
 )
 
 const maxBatchControlIDs = 100

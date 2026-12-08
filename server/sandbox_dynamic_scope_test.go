@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 type fakeScopeRow struct {

@@ -96,6 +96,65 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
+func TestFirstUnsafePlaceholder(t *testing.T) {
+	sub := func(names ...string) func(string) bool {
+		set := map[string]bool{}
+		for _, n := range names {
+			set[n] = true
+		}
+		return func(n string) bool { return set[n] }
+	}
+	cases := []struct {
+		name   string
+		tmpl   string
+		should func(string) bool
+		want   string // "" means safe
+	}{
+		{"bare args", "nmap -p {ports} {target}", sub("ports", "target"), ""},
+		{"adjacent unquoted", "--data={body}", sub("body"), ""},
+		{"double quoted", `curl "{url}"`, sub("url"), "url"},
+		{"single quoted", "echo '{msg}'", sub("msg"), "msg"},
+		{"backtick", "echo `{x}`", sub("x"), "x"},
+		{"command subst", "echo $({x})", sub("x"), "x"},
+		{"param expansion", "echo ${X:-{x}}", sub("x"), "x"},
+		{"second placeholder quoted", `a {ok} "{bad}"`, sub("ok", "bad"), "bad"},
+		{"literal brace not a param", "awk '{print}'", sub("x"), ""},
+		{"quoted but not a param", "echo '{notaparam}'", sub("x"), ""},
+		{"escaped quote keeps bare", `echo \" {x}`, sub("x"), ""},
+		{"closed quote then bare", `echo "lit" {x}`, sub("x"), ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := firstUnsafePlaceholder(c.tmpl, c.should)
+			if c.want == "" {
+				if ok {
+					t.Fatalf("%q: expected safe, got unsafe placeholder %q", c.tmpl, got)
+				}
+				return
+			}
+			if !ok || got != c.want {
+				t.Fatalf("%q: want unsafe %q, got (%q,%v)", c.tmpl, c.want, got, ok)
+			}
+		})
+	}
+}
+
+func TestValidateCommandToolExec(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"url":{"type":"string"}}}`)
+	safe := json.RawMessage(`{"command":"curl -s {url}"}`)
+	if err := validateCommandToolExec(safe, schema); err != nil {
+		t.Fatalf("safe template rejected: %v", err)
+	}
+	unsafe := json.RawMessage(`{"command":"curl -s \"{url}\""}`)
+	if err := validateCommandToolExec(unsafe, schema); err == nil {
+		t.Fatalf("quoted placeholder accepted")
+	}
+	// Default schema exposes {args}; a quoted {args} must be refused.
+	if err := validateCommandToolExec(json.RawMessage(`{"command":"sh -c '{args}'"}`), json.RawMessage(`{}`)); err == nil {
+		t.Fatalf("quoted default {args} accepted")
+	}
+}
+
 // TestExecPython runs a real Python script end-to-end: it must read params from
 // stdin JSON and the mirrored env var, then print — verifying the whole script
 // param-passing path. Skips if no python3.

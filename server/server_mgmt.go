@@ -30,13 +30,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/notify"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/skill"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/intercept"
+	"github.com/utkarshkus/umbra/notify"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 // validSkillName checks the agentskills.io name constraints, widened so a skill can
@@ -1387,10 +1387,19 @@ func (s *Server) fsUpdateSkillMeta(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "skill not found")
 		return
 	}
-	raw, err := os.ReadFile(cp.realPath)
+	rel, relErr := wsConfinedRel(cp)
+	if relErr != nil {
+		writeErr(w, 400, "invalid path")
+		return
+	}
+	raw, err := readFileInRoot(cp.realRoot, rel)
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeErr(w, 404, "skill not found")
+			return
+		}
+		if errors.Is(err, errPathEscape) {
+			writeErr(w, 400, "invalid path")
 			return
 		}
 		writeErr(w, 500, safeFSErr(err))
@@ -1401,7 +1410,7 @@ func (s *Server) fsUpdateSkillMeta(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	if err := os.WriteFile(cp.realPath, updated, 0o644); err != nil {
+	if err := wsWriteInRoot(cp.realRoot, rel, updated); err != nil {
 		writeErr(w, 500, safeFSErr(err))
 		return
 	}
@@ -1761,7 +1770,12 @@ func (s *Server) fsDeleteSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if dirCP.exists {
-		if err := os.RemoveAll(dirCP.entryPath); err != nil {
+		rel, relErr := wsEntryRel(dirCP)
+		if relErr != nil || rel == "." {
+			writeErr(w, 400, "invalid path")
+			return
+		}
+		if err := removeAllInRoot(dirCP.realRoot, rel); err != nil {
 			writeErr(w, 500, safeFSErr(err))
 			return
 		}
@@ -1911,9 +1925,18 @@ func (s *Server) fsReadFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "file not found")
 		return
 	}
-	data, err := os.ReadFile(cp.realPath)
+	rel, relErr := wsConfinedRel(cp)
+	if relErr != nil {
+		writeErr(w, 400, "invalid path")
+		return
+	}
+	data, err := readFileInRoot(cp.realRoot, rel)
 	if os.IsNotExist(err) {
 		writeErr(w, 404, "file not found")
+		return
+	}
+	if errors.Is(err, errPathEscape) {
+		writeErr(w, 400, "invalid path")
 		return
 	}
 	if err != nil {
@@ -1954,12 +1977,14 @@ func (s *Server) fsWriteFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid path")
 		return
 	}
-	// create parent subdirectory if needed (e.g. scripts/, references/, assets/)
-	if err := os.MkdirAll(filepath.Dir(cp.realPath), 0o755); err != nil {
-		writeErr(w, 500, safeFSErr(err))
+	rel, relErr := wsConfinedRel(cp)
+	if relErr != nil {
+		writeErr(w, 400, "invalid path")
 		return
 	}
-	if err := os.WriteFile(cp.realPath, []byte(body.Content), 0o644); err != nil {
+	// wsWriteInRoot creates any parent subdirectory (e.g. scripts/, references/,
+	// assets/) within the skill root and writes the file confined to it.
+	if err := wsWriteInRoot(cp.realRoot, rel, []byte(body.Content)); err != nil {
 		writeErr(w, 500, safeFSErr(err))
 		return
 	}
@@ -1997,7 +2022,12 @@ func (s *Server) fsCreateDir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid path")
 		return
 	}
-	if err := os.MkdirAll(cp.realPath, 0o755); err != nil {
+	rel, relErr := wsConfinedRel(cp)
+	if relErr != nil {
+		writeErr(w, 400, "invalid path")
+		return
+	}
+	if err := wsMkdirInRoot(cp.realRoot, rel); err != nil {
 		writeErr(w, 500, safeFSErr(err))
 		return
 	}
@@ -2028,7 +2058,12 @@ func (s *Server) fsDeletePath(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid path")
 		return
 	}
-	if err := os.RemoveAll(cp.entryPath); err != nil {
+	rel, relErr := wsEntryRel(cp)
+	if relErr != nil || rel == "." {
+		writeErr(w, 400, "invalid path")
+		return
+	}
+	if err := removeAllInRoot(cp.realRoot, rel); err != nil {
 		writeErr(w, 500, safeFSErr(err))
 		return
 	}
@@ -2453,7 +2488,7 @@ const maxModelRedirects = 5
 // host:port entries (for example "127.0.0.1:11434,host.docker.internal:11434")
 // that POST /api/llm/models may contact on loopback or private addresses.
 // Unset or empty enforces the strict public-only policy.
-const LLMPrivateEndpointsEnv = "ARTEX_LLM_PRIVATE_ENDPOINTS"
+const LLMPrivateEndpointsEnv = "UMBRA_LLM_PRIVATE_ENDPOINTS"
 
 type modelURLRefusalError struct {
 	msg string
@@ -2542,9 +2577,18 @@ var (
 	// prefixes are not blocked as a whole: the embedded address is judged.
 	modelNAT64Prefix = netip.MustParsePrefix("64:ff9b::/96") // the low 32 bits name an IPv4 host
 	model6to4Prefix  = netip.MustParsePrefix("2002::/16")    // bits 16 to 47 name an IPv4 host
+
+	// modelIPv4CompatPrefix is the deprecated IPv4-compatible IPv6 range ::a.b.c.d
+	// (RFC 4291 §2.5.5.1): the low 32 bits name an IPv4 host, so — like NAT64 and
+	// 6to4 — such an address is judged by the IPv4 host it embeds. :: (unspecified)
+	// and ::1 (loopback) also live in ::/96 but are not IPv4-compatible forms and
+	// are judged as themselves. IPv4-mapped ::ffff:a.b.c.d is handled earlier by
+	// Unmap, before this.
+	modelIPv4CompatPrefix = netip.MustParsePrefix("::/96")
 )
 
-// modelEmbeddedIPv4 returns the IPv4 address a NAT64 or 6to4 address embeds.
+// modelEmbeddedIPv4 returns the IPv4 address a NAT64, 6to4 or IPv4-compatible
+// IPv6 address embeds, so the guard judges the IPv4 host the address reaches.
 func modelEmbeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
 	b := addr.As16()
 	switch {
@@ -2552,6 +2596,10 @@ func modelEmbeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
 		return netip.AddrFrom4([4]byte(b[12:16])), true
 	case model6to4Prefix.Contains(addr):
 		return netip.AddrFrom4([4]byte(b[2:6])), true
+	case modelIPv4CompatPrefix.Contains(addr) && addr != netip.IPv6Unspecified() && addr != netip.IPv6Loopback():
+		// ::a.b.c.d — the low 32 bits name the IPv4 host (e.g. ::7f00:1 is
+		// 127.0.0.1, ::a9fe:a9fe is 169.254.169.254).
+		return netip.AddrFrom4([4]byte(b[12:16])), true
 	}
 	return netip.Addr{}, false
 }
@@ -2656,7 +2704,7 @@ func (g *modelURLGuard) blockDial(_, address string, _ syscall.RawConn) error {
 // validateURL validates a base_url candidate, proxy URL, or redirect target for
 // POST /api/llm/models. Only http and https URLs are permitted; hosts must
 // resolve strictly to public addresses unless their exact host:port is listed
-// in ARTEX_LLM_PRIVATE_ENDPOINTS. Errors never include resolved IP addresses.
+// in UMBRA_LLM_PRIVATE_ENDPOINTS. Errors never include resolved IP addresses.
 func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {

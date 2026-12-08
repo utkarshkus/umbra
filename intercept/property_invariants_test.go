@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/db"
 	"golang.org/x/net/idna"
 )
 

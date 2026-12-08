@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
 )
 
 type goalSpec struct {

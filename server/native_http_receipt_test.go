@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/traffic"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/egress"
+	"github.com/utkarshkus/umbra/intercept"
+	"github.com/utkarshkus/umbra/traffic"
 )
 
 func newNativeReceiptTestServer(t *testing.T) *Server {
@@ -113,7 +113,7 @@ func TestNativeHTTPReceiptRealSends(t *testing.T) {
 			t.Fatalf("task %s: result %s, error %v, activities %+v", id, result.Flatten(), err, activities)
 		}
 		head := takeHeader()
-		if head.Get("User-Agent") != expectedUA || head.Get("X-Request-ID") != "" || head.Get("Proxy-Artex-Assessment") != "" {
+		if head.Get("User-Agent") != expectedUA || head.Get("X-Request-ID") != "" || head.Get("Proxy-Umbra-Assessment") != "" {
 			t.Fatalf("unexpected receiver headers %v (independent client %v)", head, externalHeader)
 		}
 		a := activities[0]

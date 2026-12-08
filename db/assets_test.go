@@ -1280,3 +1280,80 @@ func TestQueryDSLInScopeMembership(t *testing.T) {
 		t.Fatalf("taskID<=0 should fall back to global and include out-of-scope asset %d", outIDs[0])
 	}
 }
+
+// GetByIDsForTask keys on engagement ownership (task_ids), not operator-approved
+// scope: an asset owned by the task or a direct source task is returned even when
+// no task_scope row exists, while an id owned only by an unrelated task is dropped.
+// The intent asset_ids are agent-supplied, so this blocks cross-engagement
+// asset-metadata disclosure (F7) without over-filtering the task's own assets.
+func TestGetByIDsForTaskOwnership(t *testing.T) {
+	d, assets, _ := testSetup(t)
+	t.Cleanup(func() { d.Close() })
+
+	task, err := d.CreateTask("own task", "goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := d.CreateTask("own source", "goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := d.CreateTask("unrelated", "goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanupErr(t, "task", d.DeleteTask(task.ID))
+		cleanupErr(t, "source", d.DeleteTask(src.ID))
+		cleanupErr(t, "other", d.DeleteTask(other.ID))
+	})
+	// task ← src is a direct source relation; other is unrelated.
+	if _, err := d.Exec(`INSERT INTO task_relations(task_id, source_task_id) VALUES ($1,$2)`, task.ID, src.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stamp := time.Now().UnixNano()
+	// No task_scope rows are seeded on purpose: ownership alone must suffice.
+	mk := func(owner int64, host string) int64 {
+		var id int64
+		if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,task_ids,last_seen)
+			VALUES('subdomain',$1,$1,ARRAY[$2]::bigint[],now()) RETURNING id`,
+			fmt.Sprintf("%s%d.invalid", host, stamp), owner).Scan(&id); err != nil {
+			t.Fatalf("insert %s: %v", host, err)
+		}
+		return id
+	}
+	ownID := mk(task.ID, "own")
+	srcID := mk(src.ID, "src")
+	otherID := mk(other.ID, "oth")
+	t.Cleanup(func() {
+		cleanupExec(t, d, `DELETE FROM assets WHERE id=ANY($1::bigint[])`, []int64{ownID, srcID, otherID})
+	})
+
+	got, err := assets.GetByIDsForTask(task.ID, []int64{ownID, srcID, otherID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[int64]bool{}
+	for _, a := range got {
+		ids[a.ID] = true
+	}
+	if !ids[ownID] {
+		t.Errorf("task-owned asset %d missing", ownID)
+	}
+	if !ids[srcID] {
+		t.Errorf("source-task asset %d missing (engagement lineage dropped)", srcID)
+	}
+	if ids[otherID] {
+		t.Errorf("unrelated task's asset %d leaked (cross-engagement IDOR not blocked)", otherID)
+	}
+
+	// taskID<=0 (non-task context) falls back to global: all three are reachable.
+	global, err := assets.GetByIDsForTask(0, []int64{ownID, srcID, otherID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(global) != 3 {
+		t.Fatalf("global fallback returned %d assets, want 3", len(global))
+	}
+}

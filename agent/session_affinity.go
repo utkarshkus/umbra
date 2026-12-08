@@ -17,10 +17,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
 	"github.com/google/uuid"
+	"github.com/utkarshkus/umbra/llmpolicy"
 )
 
 type affinityBudgetKey struct{}
@@ -91,7 +91,7 @@ func (t *affinityTransport) rotate(key, previous string) string {
 		}
 		delete(t.routes, oldest)
 	}
-	id := "artex-" + uuid.NewString()
+	id := "umbra-" + uuid.NewString()
 	t.routes[key] = routeBinding{id, time.Now().Add(affinityIdleTTL)}
 	return id
 }

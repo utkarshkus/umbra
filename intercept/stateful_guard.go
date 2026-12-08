@@ -18,10 +18,10 @@ import (
 const (
 	// StatefulGuardEnv controls whether the per-(task, host) stateful target
 	// guard is active ("on" by default; "off"/"false"/"0"/"no" disables it).
-	StatefulGuardEnv = "ARTEX_STATEFUL_GUARD"
+	StatefulGuardEnv = "UMBRA_STATEFUL_GUARD"
 	// StatefulLeaseTTLEnv sets the heartbeat inactivity TTL in integer seconds
 	// before a held mutation lease becomes stale and reclaimable (default 900).
-	StatefulLeaseTTLEnv = "ARTEX_STATEFUL_LEASE_TTL_S"
+	StatefulLeaseTTLEnv = "UMBRA_STATEFUL_LEASE_TTL_S"
 	// DefaultStatefulLeaseTTL is 900s (15m): provides a 300s safety margin over
 	// Norma's 600s maximum Bash tool timeout so a single legitimate long tool
 	// call cannot lose its lease mid-call while a pathological hang (ignoring
@@ -38,7 +38,7 @@ const (
 )
 
 // StatefulGuardEnabled reports whether the stateful target guard is enabled
-// (default on; disabled only by ARTEX_STATEFUL_GUARD=off|false|0|no,
+// (default on; disabled only by UMBRA_STATEFUL_GUARD=off|false|0|no,
 // case-insensitive).
 func StatefulGuardEnabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(StatefulGuardEnv))) {
@@ -50,7 +50,7 @@ func StatefulGuardEnabled() bool {
 }
 
 // StatefulLeaseTTL returns the mutation-lease heartbeat TTL configured via
-// ARTEX_STATEFUL_LEASE_TTL_S (integer seconds), defaulting to 900s.
+// UMBRA_STATEFUL_LEASE_TTL_S (integer seconds), defaulting to 900s.
 // Zero, negative, non-numeric, or oversized values (>86400s) fall back safely
 // to DefaultStatefulLeaseTTL without disabling the guard or overflowing.
 func StatefulLeaseTTL() time.Duration {
@@ -100,7 +100,7 @@ type mutationLease struct {
 //     least one read-only GET/HEAD call to that task+host has completed.
 //  2. Mutation lease: only one intent per task may hold the mutation lease for
 //     a given host at a time (scoped to the intent run, kept alive by tool
-//     heartbeats up to ARTEX_STATEFUL_LEASE_TTL_S); read-only calls remain parallel.
+//     heartbeats up to UMBRA_STATEFUL_LEASE_TTL_S); read-only calls remain parallel.
 type StatefulTargetGuard struct {
 	mu        sync.Mutex
 	leases    map[string]mutationLease // taskID+"\x00"+host -> lease entry
@@ -456,6 +456,29 @@ func (g *StatefulTargetGuard) ReleaseIntent(taskID string, intentID int64) {
 	for k, entry := range g.leases {
 		if strings.HasPrefix(k, prefix) && entry.intentID == intentID {
 			delete(g.leases, k)
+		}
+	}
+	g.mu.Unlock()
+}
+
+// ReleaseTask drops every lease and baseline recorded for taskID. Baselines are
+// otherwise never deleted, so without this call a long-lived server accumulates
+// one permanent (task, host) entry for every host any task ever probed. The
+// engine calls this when a task reaches a terminal state.
+func (g *StatefulTargetGuard) ReleaseTask(taskID string) {
+	if g == nil || taskID == "" {
+		return
+	}
+	prefix := taskID + "\x00"
+	g.mu.Lock()
+	for k := range g.leases {
+		if strings.HasPrefix(k, prefix) {
+			delete(g.leases, k)
+		}
+	}
+	for k := range g.baselines {
+		if strings.HasPrefix(k, prefix) {
+			delete(g.baselines, k)
 		}
 	}
 	g.mu.Unlock()

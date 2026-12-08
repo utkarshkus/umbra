@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
 )
 
 // TestRunIntentFailLoopEmitsAskOperatorActivityAndPausesWithHandoffCause
@@ -38,7 +38,7 @@ func TestRunIntentFailLoopEmitsAskOperatorActivityAndPausesWithHandoffCause(t *t
 		case 1, 2, 3:
 			tcID = "f" + string(rune('0'+cur))
 			tcName = "Bash"
-			tcArgs = `{"command":"ls /artex-failloop-nope"}`
+			tcArgs = `{"command":"ls /umbra-failloop-nope"}`
 		default:
 			// Never reached once the failure loop pauses the intent; kept so a
 			// regression that lets the run continue still terminates cleanly.

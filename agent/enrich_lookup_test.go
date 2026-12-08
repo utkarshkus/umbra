@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/enrich"
-	"github.com/Autumn-27/artex/intercept"
+	"github.com/utkarshkus/umbra/enrich"
+	"github.com/utkarshkus/umbra/intercept"
 
 	"github.com/miekg/dns"
 )
@@ -59,7 +59,7 @@ func realEnrichEngine(t *testing.T) (*enrich.Engine, *lookupCounter) {
 	})}
 	go func() { _ = srv.ActivateAndServe() }()
 	t.Cleanup(func() { _ = srv.Shutdown() })
-	t.Setenv("ARTEX_DNS_RESOLVERS", pc.LocalAddr().String())
+	t.Setenv("UMBRA_DNS_RESOLVERS", pc.LocalAddr().String())
 	e := enrich.New(nil, nil, 1)
 	t.Cleanup(e.Close)
 	return e, c

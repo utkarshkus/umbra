@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/db"
 )
 
 // metadataAddrs are instance-metadata addresses that lie outside the link-local
@@ -15,6 +15,7 @@ import (
 var metadataAddrs = []netip.Addr{
 	netip.MustParseAddr("fd00:ec2::254"),   // AWS IMDS over IPv6
 	netip.MustParseAddr("100.100.100.200"), // Alibaba Cloud
+	netip.MustParseAddr("168.63.129.16"),   // Azure WireServer / host agent (DHCP, DNS, metadata)
 }
 
 // ValidateExemptionHost checks the host of an entry an operator adds to the

@@ -514,23 +514,34 @@ func syncLessonsForFindingTx(ctx context.Context, tx *sql.Tx, findingID int64) e
 }
 
 // syncLessonsForFindingsTx re-runs extraction once per distinct task for all
-// changed findings inside the caller's transaction.
+// changed findings inside the caller's transaction. The task ids are resolved in
+// one query rather than one per finding.
 func syncLessonsForFindingsTx(ctx context.Context, tx *sql.Tx, findingIDs []int64) error {
-	seen := map[int64]bool{}
-	for _, fid := range findingIDs {
-		var taskID sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT task_id FROM findings WHERE id=$1`, fid).Scan(&taskID)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
+	if len(findingIDs) == 0 {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT DISTINCT task_id FROM findings WHERE id = ANY($1::bigint[]) AND task_id IS NOT NULL AND task_id <> 0`,
+		findingIDs)
+	if err != nil {
+		return err
+	}
+	var taskIDs []int64
+	for rows.Next() {
+		var taskID int64
+		if err := rows.Scan(&taskID); err != nil {
+			rows.Close()
 			return err
 		}
-		if !taskID.Valid || taskID.Int64 == 0 || seen[taskID.Int64] {
-			continue
-		}
-		seen[taskID.Int64] = true
-		if _, err := ExtractLessonsForTaskTx(ctx, tx, taskID.Int64); err != nil {
+		taskIDs = append(taskIDs, taskID)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, taskID := range taskIDs {
+		if _, err := ExtractLessonsForTaskTx(ctx, tx, taskID); err != nil {
 			return err
 		}
 	}

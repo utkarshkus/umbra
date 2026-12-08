@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/db"
 )
 
 func TestTargetFingerprintFactAndWarningsTableDriven(t *testing.T) {

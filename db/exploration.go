@@ -1190,6 +1190,10 @@ ORDER BY id`, s.expID, nodeID)
 	if err != nil {
 		return nil, nil, err
 	}
+	// scanNodes does not close its rows; a mid-iteration Scan error would
+	// otherwise leak the pooled connection until finalization. The sibling
+	// edgeRows query below defers Close for the same reason.
+	defer nodeRows.Close()
 	nodes, err := scanNodes(nodeRows)
 	if err != nil {
 		return nil, nil, err

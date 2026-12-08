@@ -1408,6 +1408,40 @@ func (s *AssetStore) GetByIDs(ids []int64) ([]*Asset, error) {
 	return scanAssets(rows)
 }
 
+// GetByIDsForTask is GetByIDs restricted to ids whose asset is owned by taskID or
+// one of its direct source tasks (the task id is a member of the asset's
+// task_ids). The intent asset_ids are agent-supplied, so this stops an agent from
+// pulling another engagement's asset into this task's context by id. Unlike
+// GetByIDsInScope it keys on engagement ownership, not operator-approved scope, so
+// an asset the task discovered but has not had approved into scope is still
+// returned. taskID<=0 (non-task contexts) falls back to the global GetByIDs. Ids
+// outside the task's engagement are silently dropped, not an error.
+func (s *AssetStore) GetByIDsForTask(taskID int64, ids []int64) ([]*Asset, error) {
+	if taskID <= 0 {
+		return s.GetByIDs(ids)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, taskID) // $1 for directTaskContextCTE
+	placeholders := make([]string, len(ids))
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+2)
+		args = append(args, id)
+	}
+	sql := `WITH ` + directTaskContextCTE + ` ` + assetSelectCols +
+		" WHERE id IN (" + strings.Join(placeholders, ",") + ")" +
+		" AND task_ids && ARRAY(SELECT task_id FROM context_tasks)" +
+		" ORDER BY last_seen DESC"
+	rows, err := s.db.Query(sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAssets(rows)
+}
+
 // DeleteByCompanyID hard-deletes all assets belonging to a company. Returns rows deleted.
 func (s *AssetStore) DeleteByCompanyID(companyID int64) (int64, error) {
 	res, err := s.db.Exec(`DELETE FROM assets WHERE company_id = $1`, companyID)

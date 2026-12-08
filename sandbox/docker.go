@@ -23,17 +23,17 @@ import (
 	"time"
 )
 
-// DockerConfig configures the DockerBackend for artex-runner.
+// DockerConfig configures the DockerBackend for umbra-runner.
 type DockerConfig struct {
 	MCPProfiles       map[string]MCPProfile // administrator-owned; never populated from exec requests
 	SocketPath        string                // default /var/run/docker.sock
-	WorkerImage       string                // default artex-worker:local
-	ProxyImage        string                // default artex-egress-proxy:local
+	WorkerImage       string                // default umbra-worker:local
+	ProxyImage        string                // default umbra-egress-proxy:local
 	WorkspaceRoot     string                // panel/runner path, default /app/data/tasks
 	HostWorkspaceRoot string                // host path used in Docker bind mounts (defaults to WorkspaceRoot)
 	AuditRoot         string                // proxy-only egress audit log dir (never mounted into worker)
 	HostAuditRoot     string                // host path used in Docker bind mounts for AuditRoot
-	TaskNetPrefix     string                // default artex-task-
+	TaskNetPrefix     string                // default umbra-task-
 	EgressNet         string                // default egress-net
 	// TaskDNS overrides the DNS servers of the egress proxy. The worker does
 	// not resolve names, so it keeps no DNS configuration. Empty keeps
@@ -167,7 +167,7 @@ func (b *DockerBackend) WorkerCount() int {
 }
 
 // Recover discovers existing runner-created containers by label on startup.
-// It strictly filters by artex.managed_by=artex-runner so it never adopts foreign containers.
+// It strictly filters by umbra.managed_by=umbra-runner so it never adopts foreign containers.
 func (b *DockerBackend) Recover(ctx context.Context) (int, error) {
 	filters, _ := json.Marshal(map[string][]string{
 		"label": {LabelManagedBy + "=" + ManagedByRunner},
@@ -282,7 +282,7 @@ func (b *DockerBackend) ensureNetwork(ctx context.Context, name string, internal
 	return nil
 }
 
-// proxyNeverList is the ARTEX_NEVER_CIDRS of a task's proxy: neverCIDRs, the
+// proxyNeverList is the UMBRA_NEVER_CIDRS of a task's proxy: neverCIDRs, the
 // subnets of the egress network and of the task network, the gateway of every
 // bridge network (an address of the Docker host), and the NAT64 forms of the
 // denied IPv4 ranges. Every task's proxy is on the egress network and accepts
@@ -552,7 +552,7 @@ func (b *DockerBackend) resolveHostWorkspaceRoot(ctx context.Context) string {
 	if filepath.IsAbs(b.cfg.HostWorkspaceRoot) && b.cfg.HostWorkspaceRoot != b.cfg.WorkspaceRoot {
 		return b.cfg.HostWorkspaceRoot
 	}
-	// When running inside Docker (artex-runner container), inspect our own container
+	// When running inside Docker (umbra-runner container), inspect our own container
 	// mounts via the Docker API to discover the exact host path backing WorkspaceRoot.
 	hostname, err := os.Hostname()
 	if err == nil && hostname != "" {
@@ -668,8 +668,8 @@ func (b *DockerBackend) ensureTaskState(ctx context.Context, tc *taskContainers,
 	taskID := tc.taskID
 	netName := b.cfg.TaskNetPrefix + taskID
 	tc.netName = netName
-	proxyName := "artex-egress-" + taskID
-	workerName := "artex-worker-" + taskID
+	proxyName := "umbra-egress-" + taskID
+	workerName := "umbra-worker-" + taskID
 	sh := scopeFingerprint(scopeDomains, scopeCIDRs)
 
 	if tc.scopeHash == sh {
@@ -724,13 +724,13 @@ func (b *DockerBackend) ensureTaskState(ctx context.Context, tc *taskContainers,
 			"Image": b.cfg.ProxyImage,
 			"User":  fmt.Sprintf("%d:%d", WorkerUID, WorkerGID),
 			"Env": []string{
-				"ARTEX_TASK_ID=" + taskID,
-				"ARTEX_SCOPE_DOMAINS=" + strings.Join(scopeDomains, ","),
-				"ARTEX_SCOPE_CIDRS=" + strings.Join(scopeCIDRs, ","),
-				fmt.Sprintf("ARTEX_PROXY_PORT=%d", DefaultProxyPort),
-				fmt.Sprintf("ARTEX_SOCKS_PORT=%d", DefaultSocksPort),
-				"ARTEX_EGRESS_LOG_PATH=/audit/egress.jsonl",
-				"ARTEX_NEVER_CIDRS=" + never,
+				"UMBRA_TASK_ID=" + taskID,
+				"UMBRA_SCOPE_DOMAINS=" + strings.Join(scopeDomains, ","),
+				"UMBRA_SCOPE_CIDRS=" + strings.Join(scopeCIDRs, ","),
+				fmt.Sprintf("UMBRA_PROXY_PORT=%d", DefaultProxyPort),
+				fmt.Sprintf("UMBRA_SOCKS_PORT=%d", DefaultSocksPort),
+				"UMBRA_EGRESS_LOG_PATH=/audit/egress.jsonl",
+				"UMBRA_NEVER_CIDRS=" + never,
 			},
 			"Labels": map[string]string{
 				LabelTask:      taskID,
@@ -749,7 +749,7 @@ func (b *DockerBackend) ensureTaskState(ctx context.Context, tc *taskContainers,
 			},
 		}
 		// Omit "Dns" when unset so the serialized spec stays byte-identical
-		// to the pre-feature form for ARTEX_TASK_DNS-less deployments.
+		// to the pre-feature form for UMBRA_TASK_DNS-less deployments.
 		if len(b.cfg.TaskDNS) > 0 {
 			proxySpec["HostConfig"].(map[string]any)["Dns"] = b.cfg.TaskDNS
 		}
@@ -783,7 +783,7 @@ func (b *DockerBackend) ensureTaskState(ctx context.Context, tc *taskContainers,
 		socksURL := fmt.Sprintf("socks5h://%s:%d", proxyName, DefaultSocksPort)
 		workerSpec := map[string]any{
 			"Image":      b.cfg.WorkerImage,
-			"Cmd":        []string{"/usr/local/bin/artex-exec-wrap", "--init"},
+			"Cmd":        []string{"/usr/local/bin/umbra-exec-wrap", "--init"},
 			"User":       fmt.Sprintf("%d:%d", WorkerUID, WorkerGID),
 			"WorkingDir": "/workspace",
 			"Env": []string{
@@ -858,7 +858,7 @@ func (b *DockerBackend) ensureWorkerStarted(ctx context.Context, tc *taskContain
 	return nil
 }
 
-// Exec runs req.Argv directly inside the task's worker container via /usr/local/bin/artex-exec-wrap
+// Exec runs req.Argv directly inside the task's worker container via /usr/local/bin/umbra-exec-wrap
 // (zero shell interpolation, isolated process group, SIGTERM -> 5s -> SIGKILL on timeout).
 func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest) (ExecResponse, error) {
 	tc, err := b.ensureTask(ctx, taskID, req.ScopeDomains, req.ScopeCIDRs)
@@ -877,12 +877,12 @@ func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest
 
 func (b *DockerBackend) execContainer(ctx context.Context, workerID string, req ExecRequest, cleanup func(context.Context) error) (ExecResponse, error) {
 	start := time.Now()
-	// Wrap argv with artex-exec-wrap so every exec gets its own process group,
+	// Wrap argv with umbra-exec-wrap so every exec gets its own process group,
 	// enforces timeout_ms (SIGTERM group -> 5s -> SIGKILL -> exit 124) without
 	// relying on any agent-writable state.
 	wrappedArgv := make([]string, 0, len(req.Argv)+4)
 	wrappedArgv = append(wrappedArgv,
-		"/usr/local/bin/artex-exec-wrap",
+		"/usr/local/bin/umbra-exec-wrap",
 		strconv.Itoa(req.TimeoutMS),
 		"--",
 	)
@@ -958,7 +958,7 @@ func (b *DockerBackend) execContainer(ctx context.Context, workerID string, req 
 	}
 
 	exitCode := *ins.ExitCode
-	// artex-exec-wrap exits 124 when it enforces timeout_ms, but the command
+	// umbra-exec-wrap exits 124 when it enforces timeout_ms, but the command
 	// itself can also exit 124 (coreutils `timeout N cmd` does). Only the
 	// wrapper's own timeout can take timeout_ms or longer, so a 124 that came
 	// back sooner is the command's exit code: keep the worker.
@@ -1067,7 +1067,7 @@ func (b *DockerBackend) killWorkerByProcScan(ctx context.Context, workerID strin
 		"AttachStderr": true,
 		"Tty":          false,
 		"User":         fmt.Sprintf("%d:%d", WorkerUID, WorkerGID),
-		"Cmd":          []string{"/usr/local/bin/artex-exec-wrap", "--kill-uid", strconv.Itoa(WorkerUID)},
+		"Cmd":          []string{"/usr/local/bin/umbra-exec-wrap", "--kill-uid", strconv.Itoa(WorkerUID)},
 	})
 	if err != nil {
 		return err

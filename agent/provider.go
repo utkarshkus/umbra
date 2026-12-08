@@ -1,5 +1,5 @@
 // Package agent wires real LLM-driven planner and work agents (on top of the
-// agent-core SDK) to the dual PostgreSQL graph. See the ARTEX architecture design doc
+// agent-core SDK) to the dual PostgreSQL graph. See the UMBRA architecture design doc
 // §4.3 (planner) and §4.4 (work agent).
 //
 // Provider configuration is read from the environment so the system runs with
@@ -24,14 +24,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/llmpolicy"
-	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
 	"github.com/Autumn-27/norma/llm"
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/utkarshkus/umbra/llmpolicy"
+	"github.com/utkarshkus/umbra/llmrec"
 )
 
 // Config describes the LLM backend resolved from the environment.
@@ -239,15 +239,15 @@ const defaultOpenAIResponsesModel = "gpt-6.2-sol"
 
 // FromEnv resolves the LLM provider config:
 //
-//	ARTEX_LLM_PROVIDER = anthropic|openai|openai-responses|ollama (default: inferred from keys)
-//	ARTEX_LLM_MODEL    = model id        (default: per provider)
-//	ARTEX_LLM_BASE_URL = endpoint        (optional; ollama defaults to localhost:11434/v1)
-//	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
+//	UMBRA_LLM_PROVIDER = anthropic|openai|openai-responses|ollama (default: inferred from keys)
+//	UMBRA_LLM_MODEL    = model id        (default: per provider)
+//	UMBRA_LLM_BASE_URL = endpoint        (optional; ollama defaults to localhost:11434/v1)
+//	UMBRA_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
 //	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials (unused for ollama)
 func FromEnv() (Config, bool) {
 	// Case- and space-insensitive: "Ollama" used to miss every case below and
 	// fall through to anthropic, sending ANTHROPIC_API_KEY to the Ollama base URL.
-	prov := strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER")))
+	prov := strings.ToLower(strings.TrimSpace(os.Getenv("UMBRA_LLM_PROVIDER")))
 	anthKey := os.Getenv("ANTHROPIC_API_KEY")
 	oaiKey := os.Getenv("OPENAI_API_KEY")
 
@@ -263,12 +263,12 @@ func FromEnv() (Config, bool) {
 	}
 
 	c := Config{
-		BaseURL: os.Getenv("ARTEX_LLM_BASE_URL"),
-		Model:   os.Getenv("ARTEX_LLM_MODEL"),
-		Proxy:   strings.TrimSpace(os.Getenv("ARTEX_LLM_PROXY")),
-		// Streaming by default; ARTEX_LLM_STREAM=false/0/off explicitly switches to
+		BaseURL: os.Getenv("UMBRA_LLM_BASE_URL"),
+		Model:   os.Getenv("UMBRA_LLM_MODEL"),
+		Proxy:   strings.TrimSpace(os.Getenv("UMBRA_LLM_PROXY")),
+		// Streaming by default; UMBRA_LLM_STREAM=false/0/off explicitly switches to
 		// non-streaming.
-		Stream: !isFalsy(os.Getenv("ARTEX_LLM_STREAM")),
+		Stream: !isFalsy(os.Getenv("UMBRA_LLM_STREAM")),
 	}
 	switch prov {
 	case "openai":
@@ -295,8 +295,8 @@ func FromEnv() (Config, bool) {
 		}
 	case "bedrock-gateway":
 		c.Format = FormatBedrockGateway
-		c.APIKey = strings.TrimSpace(os.Getenv("ARTEX_LLM_API_KEY"))
-		c.CustomHeaders = os.Getenv("ARTEX_LLM_CUSTOM_HEADERS")
+		c.APIKey = strings.TrimSpace(os.Getenv("UMBRA_LLM_API_KEY"))
+		c.CustomHeaders = os.Getenv("UMBRA_LLM_CUSTOM_HEADERS")
 		if c.BaseURL == "" || c.Model == "" {
 			return Config{}, false
 		}
@@ -506,6 +506,10 @@ func (c Config) NewProvider() (llm.Provider, error) {
 // IsQuotaExhaustedMessage deliberately recognizes only explicit balance,
 // billing, credit, or quota-exhaustion signals. Generic 429/rate-limit text,
 // authentication failures, network errors, and server failures are excluded.
+// maxRetryBodyBytes caps how much of a 429 response body is buffered to scan
+// for a quota/retry-after message, so an oversized body cannot exhaust memory.
+const maxRetryBodyBytes = 1 << 20 // 1 MiB
+
 var nonFailoverHTTPStatus = regexp.MustCompile(`(?:status(?:\s+code)?|http(?:\s+status)?)\s*[=:]?\s*(?:401|403|5\d\d)\b`)
 var transientQuotaLimit = regexp.MustCompile(`(?i)(?:\b(?:rpm|tpm|rpd|qps)\b|quota[_\s-]*metric|rate[_\s-]*limit|too many requests|(?:requests?|tokens?)\s+(?:per|/)\s*(?:second|minute)|(?:per|/)\s*(?:second|minute)\s+(?:requests?|tokens?)|generate[_\s-]*requests[_\s-]*per[_\s-]*(?:minute|second)|tokens?[_\s-]*per[_\s-]*(?:minute|second))`)
 
@@ -592,7 +596,10 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
 	}
-	body, readErr := io.ReadAll(resp.Body)
+	// Cap the 429 body: it is only scanned for a quota/retry-after message, so a
+	// misbehaving or SSRF-reached endpoint cannot make this buffer an unbounded
+	// response into memory.
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxRetryBodyBytes))
 	_ = resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))

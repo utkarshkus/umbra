@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/intercept"
 )
 
 // TaskBrief is a compact coordination snapshot giving a worker immediate visibility
@@ -210,7 +210,10 @@ func (t *ToolSet) extractIntentTargetHosts(it intentItem) []string {
 	}
 	if t.as != nil {
 		if ids := pidList(it.AssetIDs); len(ids) > 0 {
-			if assets, err := t.as.GetByIDs(ids); err == nil {
+			// Scope to this task's engagement so a target-influenced asset_id cannot
+			// pull in another engagement's asset. Keys on task_ids ownership, not
+			// operator-approved scope. taskID<=0 falls back to global.
+			if assets, err := t.as.GetByIDsForTask(t.taskID, ids); err == nil {
 				for _, a := range assets {
 					if a == nil {
 						continue

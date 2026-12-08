@@ -12,27 +12,27 @@ const (
 	ModeRequired = "required"
 	ModeOff      = "off"
 
-	EnvSandboxMode   = "ARTEX_SANDBOX"
-	EnvRunnerURL     = "ARTEX_RUNNER_URL"
-	EnvRunnerToken   = "ARTEX_RUNNER_TOKEN"
-	EnvWorkerImage   = "ARTEX_WORKER_IMAGE"
-	EnvProxyImage    = "ARTEX_EGRESS_PROXY_IMAGE"
-	EnvWorkspaceRoot = "ARTEX_WORKSPACE_ROOT"
-	EnvAuditRoot     = "ARTEX_AUDIT_ROOT"
-	EnvTaskNetPrefix = "ARTEX_TASK_NET_PREFIX"
-	EnvEgressNet     = "ARTEX_EGRESS_NET"
-	EnvRunnerBackend = "ARTEX_RUNNER_BACKEND"
+	EnvSandboxMode   = "UMBRA_SANDBOX"
+	EnvRunnerURL     = "UMBRA_RUNNER_URL"
+	EnvRunnerToken   = "UMBRA_RUNNER_TOKEN"
+	EnvWorkerImage   = "UMBRA_WORKER_IMAGE"
+	EnvProxyImage    = "UMBRA_EGRESS_PROXY_IMAGE"
+	EnvWorkspaceRoot = "UMBRA_WORKSPACE_ROOT"
+	EnvAuditRoot     = "UMBRA_AUDIT_ROOT"
+	EnvTaskNetPrefix = "UMBRA_TASK_NET_PREFIX"
+	EnvEgressNet     = "UMBRA_EGRESS_NET"
+	EnvRunnerBackend = "UMBRA_RUNNER_BACKEND"
 
 	BackendDocker     = "docker"
 	BackendKubernetes = "kubernetes"
 
-	DefaultRunnerURL     = "http://artex-runner:8789"
+	DefaultRunnerURL     = "http://umbra-runner:8789"
 	DefaultRunnerAddr    = ":8789"
-	DefaultWorkerImage   = "artex-worker:local"
-	DefaultProxyImage    = "artex-egress-proxy:local"
+	DefaultWorkerImage   = "umbra-worker:local"
+	DefaultProxyImage    = "umbra-egress-proxy:local"
 	DefaultWorkspaceRoot = "/app/data/tasks"
 	DefaultAuditRoot     = "/app/data/egress-audit"
-	DefaultTaskNetPrefix = "artex-task-"
+	DefaultTaskNetPrefix = "umbra-task-"
 	DefaultEgressNet     = "egress-net"
 
 	DefaultProxyPort = 3128
@@ -43,19 +43,19 @@ const (
 	MaxOutputBytes   = 1 << 20 // 1 MiB per stream
 	MaxEnvValueBytes = 8192
 
-	LabelTask      = "artex.task"
-	LabelComponent = "artex.component"
-	LabelManagedBy = "artex.managed_by"
+	LabelTask      = "umbra.task"
+	LabelComponent = "umbra.component"
+	LabelManagedBy = "umbra.managed_by"
 
 	ComponentWorker = "worker"
 	ComponentProxy  = "egress-proxy"
-	ManagedByRunner = "artex-runner"
+	ManagedByRunner = "umbra-runner"
 
 	WorkerUID = 10001
 	WorkerGID = 10001
 
 	// WorkerPycachePrefix is prebuilt by Dockerfile.worker on the read-only rootfs.
-	WorkerPycachePrefix = "/usr/local/lib/artex-pycache"
+	WorkerPycachePrefix = "/usr/local/lib/umbra-pycache"
 )
 
 // Typed client / runner errors.
@@ -121,7 +121,7 @@ type PanelConfig struct {
 	RunnerToken string
 }
 
-// ModeFromEnv reads ARTEX_SANDBOX. Unset/empty defaults to "required".
+// ModeFromEnv reads UMBRA_SANDBOX. Unset/empty defaults to "required".
 func ModeFromEnv() (string, error) {
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv(EnvSandboxMode)))
 	switch raw {
@@ -134,7 +134,7 @@ func ModeFromEnv() (string, error) {
 	}
 }
 
-// PanelConfigFromEnv parses panel sandbox env vars (ARTEX_SANDBOX, ARTEX_RUNNER_URL, ARTEX_RUNNER_TOKEN).
+// PanelConfigFromEnv parses panel sandbox env vars (UMBRA_SANDBOX, UMBRA_RUNNER_URL, UMBRA_RUNNER_TOKEN).
 func PanelConfigFromEnv() (PanelConfig, error) {
 	mode, err := ModeFromEnv()
 	if err != nil {

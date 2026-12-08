@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 // Requires a disposable PostgreSQL database, a local Docker daemon and prebuilt
 // worker/proxy images. Does not call Recover (which would adopt unrelated tasks).
 func TestTaskArchiveSandboxDocker(t *testing.T) {
-	if os.Getenv("ARTEX_SANDBOX_DOCKER_TEST") != "1" {
-		t.Skip("set ARTEX_SANDBOX_DOCKER_TEST=1 for live archive/restore execution")
+	if os.Getenv("UMBRA_SANDBOX_DOCKER_TEST") != "1" {
+		t.Skip("set UMBRA_SANDBOX_DOCKER_TEST=1 for live archive/restore execution")
 	}
 	for _, storage := range []string{"local", "s3"} {
 		t.Run(storage, func(t *testing.T) {
@@ -29,7 +29,7 @@ func TestTaskArchiveSandboxDocker(t *testing.T) {
 			// runner on this daemon. Refuse to reuse or clean up its containers.
 			assertNoContainers := func() {
 				t.Helper()
-				for _, name := range []string{"artex-worker-" + task.ID, "artex-egress-" + task.ID} {
+				for _, name := range []string{"umbra-worker-" + task.ID, "umbra-egress-" + task.ID} {
 					out, err := exec.Command("docker", "container", "ls", "-aq", "--filter", "name=^/"+name+"$").CombinedOutput()
 					if err != nil || len(out) != 0 {
 						t.Fatalf("sandbox container still present: %s: %s %v", name, out, err)
@@ -37,9 +37,9 @@ func TestTaskArchiveSandboxDocker(t *testing.T) {
 				}
 			}
 			assertNoContainers()
-			prefix := fmt.Sprintf("artex-archive-test-%d-", time.Now().UnixNano())
+			prefix := fmt.Sprintf("umbra-archive-test-%d-", time.Now().UnixNano())
 			backend := sandbox.NewDockerBackend(sandbox.DockerConfig{
-				WorkerImage: os.Getenv("ARTEX_TEST_WORKER_IMAGE"), ProxyImage: os.Getenv("ARTEX_TEST_PROXY_IMAGE"),
+				WorkerImage: os.Getenv("UMBRA_TEST_WORKER_IMAGE"), ProxyImage: os.Getenv("UMBRA_TEST_PROXY_IMAGE"),
 				WorkspaceRoot: filepath.Join(s.m.dir, "tasks"), AuditRoot: filepath.Join(s.m.dir, "audit"),
 				TaskNetPrefix: prefix, EgressNet: prefix + "egress",
 			})

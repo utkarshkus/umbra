@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/llmpolicy"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/llmpolicy"
 )
 
 func TestAffinityInputCompatibility(t *testing.T) {
@@ -267,10 +267,10 @@ func TestProfileAffinityReadFailureStatus(t *testing.T) {
 
 func TestEnvAffinityDefaultsOff(t *testing.T) {
 	skipWithoutDSN(t)
-	t.Setenv("ARTEX_LLM_PROVIDER", "openai")
-	t.Setenv("ARTEX_LLM_MODEL", "env-affinity-test")
-	t.Setenv("ARTEX_LLM_BASE_URL", "https://tokenhub.tencentmaas.com/v1")
-	t.Setenv("ARTEX_LLM_PROXY", "")
+	t.Setenv("UMBRA_LLM_PROVIDER", "openai")
+	t.Setenv("UMBRA_LLM_MODEL", "env-affinity-test")
+	t.Setenv("UMBRA_LLM_BASE_URL", "https://tokenhub.tencentmaas.com/v1")
+	t.Setenv("UMBRA_LLM_PROXY", "")
 	t.Setenv("OPENAI_API_KEY", "test-key")
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
