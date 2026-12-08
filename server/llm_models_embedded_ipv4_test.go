@@ -177,3 +177,39 @@ func TestLLMModelsPrivateEndpointListCoversEmbeddedIPv4(t *testing.T) {
 		})
 	}
 }
+
+// IPv4-compatible IPv6 addresses (::a.b.c.d, the deprecated ::/96 form) also
+// carry an IPv4 host in the low 32 bits and are judged as that host. The two
+// reserved members of the block, :: (unspecified) and ::1 (IPv6 loopback), are
+// not IPv4-compatible hosts and keep their own identity. IPv4-mapped addresses
+// (::ffff:a.b.c.d) are unmapped before this guard runs, so they reach the same
+// verdict by the bare-IPv4 path.
+func TestLLMModelsJudgesIPv4CompatByEmbeddedIPv4(t *testing.T) {
+	t.Setenv(LLMPrivateEndpointsEnv, "")
+	s := &Server{}
+	for _, tc := range []struct {
+		addr, what  string
+		wantBlocked bool
+	}{
+		{"::5db8:d822", "IPv4-compatible 93.184.216.34 (public)", false},
+		{"::808:808", "IPv4-compatible 8.8.8.8 (public)", false},
+		{"::7f00:1", "IPv4-compatible 127.0.0.1 (loopback)", true},
+		{"::a9fe:a9fe", "IPv4-compatible 169.254.169.254 (metadata)", true},
+		{"::a00:1", "IPv4-compatible 10.0.0.1 (private)", true},
+		{"::6464:64c8", "IPv4-compatible 100.100.100.200 (metadata)", true},
+		{"::6440:1", "IPv4-compatible 100.64.0.1 (carrier-grade NAT)", true},
+		{"::c000:1", "IPv4-compatible 192.0.0.1 (IETF protocol assignments)", true},
+		{"::f000:1", "IPv4-compatible 240.0.0.1 (reserved)", true},
+		{"::", "unspecified, not an embedded IPv4 host", true},
+		{"::1", "IPv6 loopback, not an embedded IPv4 host", true},
+		{"::ffff:5db8:d822", "IPv4-mapped 93.184.216.34 (public), unmapped first", false},
+		{"::ffff:7f00:1", "IPv4-mapped 127.0.0.1 (loopback), unmapped first", true},
+		{"::ffff:a9fe:a9fe", "IPv4-mapped 169.254.169.254 (metadata), unmapped first", true},
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			if got := s.isBlockedModelAddr(netip.MustParseAddr(tc.addr), false); got != tc.wantBlocked {
+				t.Errorf("%s: blocked=%v, want %v", tc.what, got, tc.wantBlocked)
+			}
+		})
+	}
+}

@@ -461,6 +461,29 @@ func (g *StatefulTargetGuard) ReleaseIntent(taskID string, intentID int64) {
 	g.mu.Unlock()
 }
 
+// ReleaseTask drops every lease and baseline recorded for taskID. Baselines are
+// otherwise never deleted, so without this call a long-lived server accumulates
+// one permanent (task, host) entry for every host any task ever probed. The
+// engine calls this when a task reaches a terminal state.
+func (g *StatefulTargetGuard) ReleaseTask(taskID string) {
+	if g == nil || taskID == "" {
+		return
+	}
+	prefix := taskID + "\x00"
+	g.mu.Lock()
+	for k := range g.leases {
+		if strings.HasPrefix(k, prefix) {
+			delete(g.leases, k)
+		}
+	}
+	for k := range g.baselines {
+		if strings.HasPrefix(k, prefix) {
+			delete(g.baselines, k)
+		}
+	}
+	g.mu.Unlock()
+}
+
 var (
 	// Flags are case-sensitive: curl -x is the proxy, -f fails on HTTP errors
 	// and -D dumps headers; none of them sends a body. --method is wget's.

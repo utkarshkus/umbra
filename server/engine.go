@@ -424,6 +424,9 @@ func (e *Engine) StopTask(taskID string) {
 	e.inflight.Delete(taskID)
 	e.coordStarted.Delete(taskID)
 	e.budgets.Delete(taskID)
+	// Free the stateful guard's per-task leases and baselines; baselines are
+	// otherwise never pruned and would accumulate for the process lifetime.
+	e.statefulGuardForTask().ReleaseTask(taskID)
 	e.deleteMu.Lock()
 	e.deleting.Delete(taskID)
 	e.deleteMu.Unlock()

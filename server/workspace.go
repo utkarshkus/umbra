@@ -138,6 +138,49 @@ func wsMkdirInRoot(realRoot, rel string) error {
 	return ensureRootRealDir(root, rel, 0o755)
 }
 
+// readFileInRoot reads rel beneath realRoot through an os.Root, so the open is
+// confined to realRoot and a component swapped for an escaping symlink after the
+// path was resolved cannot redirect the read. rel must already be resolved
+// (symlink-free) and relative to realRoot. A final component that is a symlink
+// at open time, or a parent that is no longer a real directory, is rejected.
+func readFileInRoot(realRoot, rel string) ([]byte, error) {
+	root, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := verifyRootRealDir(root, filepath.Dir(rel)); err != nil {
+		return nil, errPathEscape
+	}
+	if fi, err := root.Lstat(rel); err != nil {
+		return nil, err
+	} else if fi.Mode()&os.ModeSymlink != 0 {
+		return nil, errPathEscape
+	}
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+// removeAllInRoot removes rel beneath realRoot through an os.Root, so the delete
+// cannot follow a parent swapped for an escaping symlink after the path was
+// resolved. rel should be the entry path: the final component is unlinked, not
+// dereferenced, so a symlink is removed as a link.
+func removeAllInRoot(realRoot, rel string) error {
+	root, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := verifyRootRealDir(root, filepath.Dir(rel)); err != nil {
+		return errPathEscape
+	}
+	return root.RemoveAll(rel)
+}
+
 func saveRootUpload(root *os.Root, rel string, hdr *multipart.FileHeader) error {
 	if parent := filepath.Dir(rel); parent != "." {
 		if err := verifyRootRealDir(root, parent); err != nil {

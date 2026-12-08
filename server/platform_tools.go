@@ -119,7 +119,7 @@ func (s *Server) toolCreateSkill() actool.CoreTool {
 			} else {
 				fmt.Fprintf(&b, "## %s\n\n1. \n2. \n3. \n", a.Name)
 			}
-			if err := os.WriteFile(filepath.Join(path, "SKILL.md"), []byte(b.String()), 0o644); err != nil {
+			if err := wsWriteInRoot(path, "SKILL.md", []byte(b.String())); err != nil {
 				_ = os.RemoveAll(path)
 				return actool.Errorf(safeFSErr(err)), nil
 			}
@@ -159,10 +159,11 @@ func (s *Server) toolUpdateSkillFile() actool.CoreTool {
 			if cp.realPath == cp.realRoot {
 				return actool.Errorf("illegal path: invalid path"), nil
 			}
-			if err := os.MkdirAll(filepath.Dir(cp.realPath), 0o755); err != nil {
-				return actool.Errorf(safeFSErr(err)), nil
+			rel, relErr := wsConfinedRel(cp)
+			if relErr != nil {
+				return actool.Errorf("illegal path: invalid path"), nil
 			}
-			if err := os.WriteFile(cp.realPath, []byte(a.Content), 0o644); err != nil {
+			if err := wsWriteInRoot(cp.realRoot, rel, []byte(a.Content)); err != nil {
 				return actool.Errorf(safeFSErr(err)), nil
 			}
 			return actool.Text("skill file written: " + a.Name + "/" + clean), nil

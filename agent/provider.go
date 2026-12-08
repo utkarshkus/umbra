@@ -506,6 +506,10 @@ func (c Config) NewProvider() (llm.Provider, error) {
 // IsQuotaExhaustedMessage deliberately recognizes only explicit balance,
 // billing, credit, or quota-exhaustion signals. Generic 429/rate-limit text,
 // authentication failures, network errors, and server failures are excluded.
+// maxRetryBodyBytes caps how much of a 429 response body is buffered to scan
+// for a quota/retry-after message, so an oversized body cannot exhaust memory.
+const maxRetryBodyBytes = 1 << 20 // 1 MiB
+
 var nonFailoverHTTPStatus = regexp.MustCompile(`(?:status(?:\s+code)?|http(?:\s+status)?)\s*[=:]?\s*(?:401|403|5\d\d)\b`)
 var transientQuotaLimit = regexp.MustCompile(`(?i)(?:\b(?:rpm|tpm|rpd|qps)\b|quota[_\s-]*metric|rate[_\s-]*limit|too many requests|(?:requests?|tokens?)\s+(?:per|/)\s*(?:second|minute)|(?:per|/)\s*(?:second|minute)\s+(?:requests?|tokens?)|generate[_\s-]*requests[_\s-]*per[_\s-]*(?:minute|second)|tokens?[_\s-]*per[_\s-]*(?:minute|second))`)
 
@@ -592,7 +596,10 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
 	}
-	body, readErr := io.ReadAll(resp.Body)
+	// Cap the 429 body: it is only scanned for a quota/retry-after message, so a
+	// misbehaving or SSRF-reached endpoint cannot make this buffer an unbounded
+	// response into memory.
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxRetryBodyBytes))
 	_ = resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))

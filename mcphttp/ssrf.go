@@ -25,10 +25,12 @@ func allowLocalTargets() bool {
 	return v == "1" || strings.EqualFold(v, "true")
 }
 
-// isBlockedDialIP mirrors notify's isBlockedDialIP. RFC1918 ranges are
-// intentionally allowed: LAN MCP servers are a normal deployment, while
-// loopback, link-local (including 169.254.169.254), unspecified and multicast
-// are the sensitive addresses the default should refuse.
+// isBlockedDialIP applies the same default policy as notify's isBlockedDialIP:
+// RFC1918 ranges are intentionally allowed (LAN MCP servers are a normal
+// deployment), while loopback, link-local (including 169.254.169.254),
+// unspecified and multicast are refused. In addition it refuses the non-link-local
+// cloud metadata endpoints below and the NAT64 prefixes; notify refuses the same
+// metadata set.
 // Cloud metadata services outside link-local: Alibaba Cloud (100.100.100.200),
 // the Azure WireServer (168.63.129.16) and the AWS IMDS IPv6 endpoint
 // (fd00:ec2::254, a unique-local address).

@@ -45,16 +45,27 @@ func allowLocalTargets() bool {
 	return v == "1" || strings.EqualFold(v, "true")
 }
 
+// metadataDialIPs are cloud instance-metadata endpoints that fall outside the
+// link-local range but still hand out instance credentials, so they are refused
+// even though their surrounding networks (RFC1918, etc.) are allowed. This is
+// the same set the sandbox and mcphttp guards block; keeping it here closes the
+// gap where delivery could reach a metadata service the link-local check misses.
+var metadataDialIPs = []net.IP{
+	net.ParseIP("100.100.100.200"), // Alibaba Cloud metadata
+	net.ParseIP("168.63.129.16"),   // Azure WireServer / host agent
+	net.ParseIP("fd00:ec2::254"),   // AWS IMDS over IPv6
+}
+
 // isBlockedDialIP reports whether the target IP belongs to the ranges "not
 // allowed for delivery by default".
 //
-// Only loopback, link-local (including the cloud metadata 169.254.169.254),
-// unspecified, and multicast are rejected. RFC1918 private networks are **not**
-// rejected: self-hosted Mattermost / SMTP relays on an intranet are very common
-// legitimate uses, and blocking them too would make the feature flat-out
-// unusable in real environments. This trade-off is deliberate — the protection
-// must stop the truly sensitive targets without killing normal deployments along
-// the way.
+// Loopback, link-local (including the cloud metadata 169.254.169.254), the
+// non-link-local metadata endpoints in metadataDialIPs, unspecified, and
+// multicast are rejected. RFC1918 private networks are **not** rejected:
+// self-hosted Mattermost / SMTP relays on an intranet are very common legitimate
+// uses, and blocking them too would make the feature flat-out unusable in real
+// environments. This trade-off is deliberate: the protection must stop the truly
+// sensitive targets without killing normal deployments along the way.
 func isBlockedDialIP(ip net.IP) bool {
 	if ip == nil {
 		return true
@@ -63,6 +74,11 @@ func isBlockedDialIP(ip net.IP) bool {
 	// the check, otherwise it bypasses it.
 	if v4 := ip.To4(); v4 != nil {
 		ip = v4
+	}
+	for _, m := range metadataDialIPs {
+		if m != nil && m.Equal(ip) {
+			return true
+		}
 	}
 	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
 		ip.IsInterfaceLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()

@@ -86,6 +86,12 @@ func (s *Server) pgCreateCustomTool(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	if req.Kind == "command" {
+		if err := validateCommandToolExec(req.Exec, req.Schema); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+	}
 	if err := pg.CreateCustomTool(&db.Tool{
 		Key: req.Key, Description: req.Description, Schema: req.Schema, Agents: req.Agents,
 		Enabled: req.Enabled, Kind: req.Kind, Exec: req.Exec, Deferred: req.Deferred,
@@ -127,6 +133,12 @@ func (s *Server) pgUpdateCustomTool(w http.ResponseWriter, r *http.Request) {
 	if req.Exec, err = unmaskToolExec(existing.Kind, existing.Exec, req.Kind, req.Exec); err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if req.Kind == "command" {
+		if err := validateCommandToolExec(req.Exec, req.Schema); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
 	}
 	if err := pg.UpdateCustomTool(&db.Tool{
 		Key: key, Description: req.Description, Schema: req.Schema, Agents: req.Agents,
@@ -287,6 +299,33 @@ func (s *Server) gateTestTool(ctx context.Context, toolName, field, text string)
 		ic.Log(ctx, intercept.ConvIDFromContext(ctx), dec, toolName, input, "allowed")
 	}
 	return "", false
+}
+
+// builtinDenyRenderedCommand applies the built-in deny floor to the command a
+// custom command tool is about to run. It evaluates under the Bash tool identity
+// so the rendered command is parsed as a shell command and matched against the
+// same built-in deny rules the main agent's and planner's Bash commands pass
+// (#124, F11). Without it a custom command tool is a path to run bash commands
+// that skip that floor: the pre-tool hook saw the tool's parameters, not the
+// command the template renders from them.
+//
+// It returns a block message and true when a built-in deny rule matches (or the
+// rule store cannot be read, which denies), and "" with false when the command
+// may run. Only the deny floor is consulted here — operator allow/ask rules are
+// evaluated against the tool's own input at the hook, as on every agent call.
+func (s *Server) builtinDenyRenderedCommand(ctx context.Context, cmd string) (string, bool) {
+	if s.m == nil || s.m.interceptor == nil {
+		return "", false
+	}
+	ic := s.m.interceptor
+	input, _ := json.Marshal(map[string]string{"command": cmd})
+	dec, matched := ic.MatchBuiltin("Bash", input)
+	if !matched || dec.Action != "deny" {
+		return "", false
+	}
+	ctx = intercept.WithCall(ctx, "Bash", input)
+	ic.Log(ctx, intercept.ConvIDFromContext(ctx), dec, "Bash", input, "denied")
+	return guard.BlockMessage(dec.Message), true
 }
 
 // ---------- Python interpreter (detect + persist + override) ----------
@@ -542,7 +581,20 @@ func (s *Server) runCommandTool(ctx context.Context, key string, execRaw json.Ra
 	if strings.TrimSpace(spec.Command) == "" {
 		return actool.Errorf("command is empty"), nil
 	}
+	// Fail closed if the template quotes a parameter: shellQuote protects a value
+	// only in a bare position, so a quoted {param} would let a value such as
+	// $(...) or ;cmd run. Validated at save time too; this also covers tools
+	// stored before that check existed.
+	if name, ok := firstUnsafePlaceholder(spec.Command, func(n string) bool { _, ok := params[n]; return ok }); ok {
+		return actool.Errorf(fmt.Sprintf("refusing to run: command template places parameter {%s} inside shell quotes or a substitution; edit the tool so {%s} is left unquoted", name, name)), nil
+	}
 	cmd := renderTemplate(spec.Command, params, shellQuote)
+	// Built-in deny floor on the rendered command: a custom command tool runs it
+	// through bash, so it must clear the same floor the agent's own Bash commands
+	// do, not just the parameter-level rules the hook already applied.
+	if msg, blocked := s.builtinDenyRenderedCommand(ctx, cmd); blocked {
+		return actool.Errorf(msg), nil
+	}
 	// The hook saw the parameters, not the command they render: the target gate
 	// reads the rendered command here, also without the quoting of the parameters.
 	if res := intercept.GateRenderedCommand(ctx, key, cmd, renderTemplate(spec.Command, params, identity)); res.Code != "" {
@@ -1198,6 +1250,129 @@ func renderTemplate(tmpl string, params map[string]any, quote func(string) strin
 		i = start + 1
 	}
 	return b.String()
+}
+
+// schemaParamNames returns the set of parameter names a command template may
+// substitute: the JSON Schema's declared properties, or the single default
+// {args} param when the schema declares none (see toolSchemaOr).
+func schemaParamNames(schema json.RawMessage) map[string]bool {
+	names := map[string]bool{}
+	var m map[string]any
+	if json.Unmarshal(schema, &m) == nil {
+		if props, ok := m["properties"].(map[string]any); ok {
+			for k := range props {
+				names[k] = true
+			}
+		}
+	}
+	if len(names) == 0 {
+		names["args"] = true
+	}
+	return names
+}
+
+// firstUnsafePlaceholder scans a command template and returns the name of the
+// first {placeholder} that renderTemplate would substitute (per shouldSub) while
+// it sits inside shell quoting or a command/arithmetic substitution. shellQuote
+// neutralizes a value only in a bare argument position: it wraps the value in
+// single quotes, which is defeated inside "...", '...', `...`, $(...), $((...))
+// or ${...}. There a value such as $(id) or ;id would be interpreted by the
+// shell instead of passed as literal data. Returns "" when every substituted
+// placeholder is in a safe (bare) position.
+//
+// The scan approximates POSIX word splitting and errs toward flagging: it tracks
+// placeholder boundaries exactly as renderTemplate does (which ignores shell
+// quoting), so a {name} inside single quotes is still detected.
+func firstUnsafePlaceholder(tmpl string, shouldSub func(string) bool) (string, bool) {
+	var inSingle, inDouble, inBacktick bool
+	parenDepth, braceDepth := 0, 0
+	for i := 0; i < len(tmpl); {
+		c := tmpl[i]
+		// Placeholder detection first: renderTemplate substitutes {name}
+		// regardless of the surrounding shell quoting.
+		if c == '{' {
+			if rel := strings.IndexByte(tmpl[i+1:], '}'); rel >= 0 {
+				end := i + 1 + rel
+				name := tmpl[i+1 : end]
+				if shouldSub(name) {
+					if inSingle || inDouble || inBacktick || parenDepth > 0 || braceDepth > 0 {
+						return name, true
+					}
+					i = end + 1
+					continue
+				}
+			}
+			// Not a substituted placeholder: fall through so '{' and the
+			// following '}' are seen as ordinary characters (e.g. ${...}).
+		}
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			}
+			i++
+			continue
+		}
+		switch c {
+		case '\\':
+			// Outside single quotes a backslash escapes the next byte. Skip the
+			// escaped byte only when it is a metacharacter we track, so a '{'
+			// right after a backslash is still seen as a placeholder start.
+			if i+1 < len(tmpl) && strings.IndexByte("'\"`$\\", tmpl[i+1]) >= 0 {
+				i += 2
+			} else {
+				i++
+			}
+			continue
+		case '\'':
+			if !inDouble {
+				inSingle = true
+			}
+		case '"':
+			inDouble = !inDouble
+		case '`':
+			inBacktick = !inBacktick
+		case '$':
+			if i+1 < len(tmpl) && tmpl[i+1] == '(' {
+				parenDepth++
+				i += 2
+				continue
+			}
+			if i+1 < len(tmpl) && tmpl[i+1] == '{' {
+				braceDepth++
+				i += 2
+				continue
+			}
+		case ')':
+			if parenDepth > 0 {
+				parenDepth--
+			}
+		case '}':
+			if braceDepth > 0 {
+				braceDepth--
+			}
+		}
+		i++
+	}
+	return "", false
+}
+
+// validateCommandToolExec refuses a command-kind tool whose template places a
+// declared parameter inside shell quoting or a substitution, where shellQuote's
+// per-value quoting would not hold. Returns nil for other kinds, an empty
+// template (caught at run time), or a template whose parameters are all bare.
+func validateCommandToolExec(exec, schema json.RawMessage) error {
+	var spec commandExec
+	if json.Unmarshal(exec, &spec) != nil {
+		return nil
+	}
+	if strings.TrimSpace(spec.Command) == "" {
+		return nil
+	}
+	names := schemaParamNames(schema)
+	if name, ok := firstUnsafePlaceholder(spec.Command, func(n string) bool { return names[n] }); ok {
+		return fmt.Errorf("command template places parameter {%s} inside shell quotes or a substitution: leave {%s} unquoted — each parameter value is already shell-quoted when inserted, so quoting it again lets a value such as $(...) or ;cmd run", name, name)
+	}
+	return nil
 }
 
 // valToStr renders a param value: scalars as-is, arrays/objects as compact JSON.

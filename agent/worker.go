@@ -672,7 +672,12 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	dynamicTail += renderIntentTask(intent)
 	if as != nil {
 		if ids := intentAssetIDs(intent); len(ids) > 0 {
-			if assets, err := as.GetByIDs(ids); err == nil && len(assets) > 0 {
+			// Scope the read to this task's engagement: an intent's asset_ids come
+			// from the planner (target-influenced), so an id the task does not own
+			// must not surface another engagement's asset metadata. Keys on task_ids
+			// ownership, not operator-approved scope, so the task's own discovered
+			// assets are still framed. taskID<=0 falls back to global.
+			if assets, err := as.GetByIDsForTask(taskID, ids); err == nil && len(assets) > 0 {
 				if block := renderWorkerIntentAssets(assets, workerEnv); block != "" {
 					if strings.TrimSpace(overview) == "" {
 						overview = workerEnv.intro() + block
