@@ -77,7 +77,7 @@ docker compose logs umbra | grep "Setup token"
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
-> Registry at `ghcr.io/utkarshkus/umbra`; `0.7.1` and later pull anonymously. For pulling the
+> Registry at `ghcr.io/utkarshkus/umbra`; `0.8.0`, the first release published from this repository, and later pull anonymously. For pulling the
 > prebuilt image and all other installation paths (script, binaries, source, release archives),
 > see [Installation](#installation).
 
@@ -409,7 +409,7 @@ get.docker.com include it; distro packages and Homebrew's docker CLI (Colima) ma
 
 The release workflow publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub
 Container Registry on each `v*` tag, with tags `:latest`, `:v<version>`, and `:<version>`.
-`0.7.1` is published and the `docker pull` below works without GHCR credentials; the release
+`0.8.0` is published and the `docker pull` below works without GHCR credentials; the release
 workflow verifies that every published image pulls anonymously and fails the job otherwise.
 
 The standalone container requires an existing PostgreSQL database reachable from the container.
@@ -456,7 +456,7 @@ built-in skills are used.
 #### Compose stack from the prebuilt image
 
 `docker-compose.ghcr.yml` runs the same UMBRA + PostgreSQL stack from the released image, with no
-checkout build. It pins `0.7.1` unless `UMBRA_IMAGE_TAG` overrides it. Download the file and
+checkout build. It pins `0.8.0` unless `UMBRA_IMAGE_TAG` overrides it. Download the file and
 `.env.example` once:
 
 ```bash
@@ -479,8 +479,8 @@ docker compose -f docker-compose.ghcr.yml --profile build-only pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-`UMBRA_IMAGE_TAG` defaults to `0.7.1` in `docker-compose.ghcr.yml`; set it to a newer tag (for
-example `UMBRA_IMAGE_TAG=v0.7.2`) to pin explicitly, or to `latest` to float. To use
+`UMBRA_IMAGE_TAG` defaults to `0.8.0` in `docker-compose.ghcr.yml`; set it to a newer tag (for
+example `UMBRA_IMAGE_TAG=v0.8.1`) to pin explicitly, or to `latest` to float. To use
 custom skills, copy them into a host directory and add `- ./skills:/app/skills` to the `umbra`
 volumes, which overrides the built-in `/app/skills`.
 
