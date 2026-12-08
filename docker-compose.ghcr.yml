@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   umbra:
-    image: ghcr.io/baarai/umbra:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra:${UMBRA_IMAGE_TAG:-0.7.1}
     # Agent processes run as an unprivileged executor (-exec-uid): no setuid program
     # or file capability may raise them back to root.
     security_opt:
@@ -103,7 +103,7 @@ services:
     restart: unless-stopped
 
   umbra-runner:
-    image: ghcr.io/baarai/umbra-runner:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-runner:${UMBRA_IMAGE_TAG:-0.7.1}
     networks:
       - runner-net
     volumes:
@@ -116,8 +116,8 @@ services:
     environment:
       DOCKER_SOCK: /var/run/docker.sock
       UMBRA_RUNNER_TOKEN: ${UMBRA_RUNNER_TOKEN:?Please set UMBRA_RUNNER_TOKEN in .env}
-      UMBRA_WORKER_IMAGE: ${UMBRA_WORKER_IMAGE:-ghcr.io/baarai/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}}
-      UMBRA_EGRESS_PROXY_IMAGE: ${UMBRA_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}}
+      UMBRA_WORKER_IMAGE: ${UMBRA_WORKER_IMAGE:-ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}}
+      UMBRA_EGRESS_PROXY_IMAGE: ${UMBRA_EGRESS_PROXY_IMAGE:-ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}}
       UMBRA_WORKSPACE_ROOT: /app/data/tasks
       UMBRA_HOST_WORKSPACE_ROOT: ${UMBRA_HOST_WORKSPACE_ROOT:-./data/tasks}
       UMBRA_AUDIT_ROOT: /app/data/egress-audit
@@ -136,11 +136,11 @@ services:
   # Images the runner instantiates per task. They are pulled with
   # `docker compose -f docker-compose.ghcr.yml --profile build-only pull`.
   umbra-worker:
-    image: ghcr.io/baarai/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}
     profiles: ["build-only"]
 
   umbra-egress-proxy:
-    image: ghcr.io/baarai/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}
     profiles: ["build-only"]
 
 networks:

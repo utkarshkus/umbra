@@ -1,6 +1,6 @@
 # UMBRA architecture (code-level companion)
 
-The README's [Architecture](https://github.com/BaaRai/UMBRA#architecture) section has the
+The README's [Architecture](https://github.com/utkarshkus/umbra#architecture) section has the
 component diagram and the 10,000-foot view. This document records the code-level map,
 the execution flow and the trust boundaries that are easy to miss when reading the
 packages in isolation.

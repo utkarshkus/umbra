@@ -31,7 +31,7 @@ function isFullBleed(pathname: string) {
   return normalized.startsWith("/function/tasks/");
 }
 
-const RELEASES_URL = "https://github.com/BaaRai/UMBRA/releases";
+const RELEASES_URL = "https://github.com/utkarshkus/umbra/releases";
 const UPDATE_DISMISSED_KEY = "umbra-update-dismissed";
 
 export function MainContent({ children }: { children: ReactNode }) {
