@@ -99,10 +99,14 @@ func DefaultConfig(modelContextLimit int) Config {
 			MaxContextLimitPct:    0.75,
 			MinContextLimitPct:    0.45,
 			EmergencyThresholdPct: 0.95,
-			GrowthRatio:           0.05,
-			GrowthFloor:           50_000,
+			// The growth unit is 40% of the window, capped at 50k: windows of
+			// 125k and up keep the 50k unit (and the 22.5k cadence step) they
+			// always had, and a smaller window gets a proportionally smaller one,
+			// so a suppressed nudge can resume before the window fills.
+			GrowthRatio:           0.4,
+			GrowthFloor:           5_000,
 			GrowthCap:             50_000,
-			MinGrowthFloor:        20_000,
+			MinGrowthFloor:        5_000,
 			MinGrowthRatio:        0.45,
 			Tier2GrowthMultiplier: 1.5,
 		},

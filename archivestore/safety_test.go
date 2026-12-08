@@ -139,7 +139,9 @@ func TestS3CancelledMultipartAbortsWithFreshContext(t *testing.T) {
 			if !errors.Is(err, context.Canceled) || !aborted.Load() {
 				t.Fatalf("cancelled upload not aborted: %v", err)
 			}
-			if denyAbort && !strings.Contains(err.Error(), "abort archive multipart upload") {
+			// The transfer manager aborts the upload itself and joins the abort
+			// failure, named by its S3 operation, to the upload error.
+			if denyAbort && !strings.Contains(err.Error(), "AbortMultipartUpload") {
 				t.Fatalf("cleanup failure lost: %v", err)
 			}
 			if got, readErr := os.ReadFile(source); readErr != nil || !bytes.Equal(got, data) {

@@ -120,7 +120,7 @@ not the console afterwards.
 
 - Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
 - Build the binary from source: see option 4 in the same section.
-- Prebuilt GHCR images: `0.7.1` and later are published and pull anonymously; see
+- Prebuilt GHCR images: `0.8.0` and later are published and pull anonymously; see
   [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
 
 ## Troubleshooting
@@ -203,8 +203,8 @@ does not reset an existing password.
 
 ### The GHCR image cannot be pulled
 
-`ghcr.io/utkarshkus/umbra:0.7.1` pulls without GHCR credentials. A `denied` error means the tag is
-misspelled or predates the first publish: set `UMBRA_IMAGE_TAG` to a published tag (`0.7.1` or
+`ghcr.io/utkarshkus/umbra:0.8.0` pulls without GHCR credentials. A `denied` error means the tag is
+misspelled or predates the first publish: set `UMBRA_IMAGE_TAG` to a published tag (`0.8.0` or
 `latest`), or use the checkout build in [Option 2](#option-2-docker-compose-manual).
 
 ## Update and back up

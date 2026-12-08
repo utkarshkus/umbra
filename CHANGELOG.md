@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
 ### Security
 
 - **In sandbox required mode a custom HTTP tool's approved proxy is dialled only at the address its approval pinned.** With the target gate on and `UMBRA_SANDBOX=required`, the proxy passed the egress scope check and the target gate, but the sandbox dialer then resolved the proxy name again and connected to whatever in-scope address it answered, without comparing it with the pin, so a name that answered another in-scope address between the approval and the connection was dialled. The connection now goes through the gate's pinned dialer as well: the gate decides on the proxy name as it does outside required mode, and under a pin, a grant or a stored exemption the proxy is dialled at the address the sandbox allowed only when that address is one the decision compared. Otherwise the connection fails closed (`TARGET_RESOLVE_FAILED`, or `TARGET_APPROVAL_PENDING` with an approval request when the gate's own lookup sees the new address). A derived exemption does not compare: it dials the address the sandbox allowed. The egress scope check is unchanged and still comes first, and tools without their own proxy are unchanged.
@@ -82,12 +84,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 
+- **The project is published from `utkarshkus/umbra`.** Release images are at `ghcr.io/utkarshkus/umbra`, `umbra-runner`, `umbra-worker` and `umbra-egress-proxy`; `docker-compose.ghcr.yml` and the Helm chart pull from there, and `docker-compose.ghcr.yml` defaults to `0.8.0`. The opt-in update check, the in-app releases link, the vulnerability report link in `SECURITY.md` and the install documentation point at this repository. `0.8.0` is the first release published here: earlier tags do not exist under this name.
+- **The norma agent SDK is built from a copy in the repository.** `go.mod` replaced `github.com/Autumn-27/norma` with an external fork at v0.4.13; that release now lives in `third_party/norma` and the build no longer fetches it. `third_party/norma/UPSTREAM.md` records the source, the version and the local changes.
+- **Archive uploads use the S3 transfer manager.** `feature/s3/manager` is deprecated; the archive store now uploads through `feature/s3/transfermanager`, with the same 8 MiB parts, concurrency of two and encryption handling. A failed multipart upload is aborted by the transfer manager on a fresh 30 second context. `aws-sdk-go-v2` moves to v1.49.0 and `service/s3` to v1.117.1.
+
 - **The LLM failover chain treats a provider content/safety refusal as a reason to try the next profile, not a dead end.** `shouldFailover` returned `false` for every HTTP 400, on the grounds that a malformed request fails identically everywhere. That holds for a malformed or over-long request, but not for a provider content/safety refusal: OpenAI returns 400 `cyber_policy` for offensive-security prompts (and Azure returns 400 `content_filter`), while a different, non-refusing model configured later in the chain may accept the same request — so the chain now fails over on a 400 whose body carries a known refusal code (`cyber_policy`, `content_policy_violation`, `invalid_prompt`, `content_filter`). Matching is on those specific codes, so request-shape 400s that merely contain the word *safety* (OpenAI's `safety_identifier`, Gemini's `safety_settings`) are not retried. Because a refusal is the model's own policy and not an outage, it is excluded from the profile's failover-health score: repeated refusals of one prompt no longer trip a healthy profile's circuit breaker.
 
 - **A wrong current password on `POST /api/auth/change-password` answers 403 instead of 401.** A 401 on that route now means the session is missing or expired, and the client clears the session and returns to the login page. A wrong current password is a failed re-check on a valid session, so it answers 403 with the existing message and the change-password dialog keeps the operator signed in. `/api/auth/login` still answers 401 for bad credentials.
 
 ### Fixed
 
+- **Compression reminders resume on models with a small context window.** The pacing unit behind the context-compression nudge was a constant 50,000 tokens for every window, so on a window under 125,000 tokens a nudge suppressed after repeated compress attempts could not resume before the context filled. The unit now scales with the window below 125,000 tokens; larger windows keep the 50,000 token unit and the 22,500 token cadence step.
 - **Nmap TCP connect scans in a sandboxed task reach approved targets through the task proxy (#1060).** The worker has no default route and stock nmap ignores `ALL_PROXY`, so `nmap -sT` reported an open port of an approved target as `filtered (net-unreach)`. The worker image now puts a TCP connect scan on the PATH as `nmap` (`cmd/umbra-nmap`) that makes each connection through the task's SOCKS5 proxy, so the proxy's scope, never-list and audit log still decide every connection. A port is reported `open` only when the proxy made the connection; any other port, and a scan with no usable proxy, is reported inconclusive, never closed or filtered. Raw SYN, UDP and ICMP modes are refused, `-sV` and `-sC` are not supported, and a run is capped at 1024 connections and 5 minutes. Rebuild the worker image to get it.
 - **Docker downloads retry transient failures.** The Dockerfile's checksum-verified downloads of the recon tool releases and Node now retry up to five times on any error, so a brief network or DNS hiccup no longer fails the whole image build. Checksum verification is unchanged.
 - **Agents are shown the container work directory in sandbox mode.** In `UMBRA_SANDBOX=required` mode the prompt named the panel host path under `/app/data/tasks`, so a script that used an absolute path wrote to the read-only `/app` and lost its captured responses. The prompt now names the worker path (`/workspace/...`) and tells the agent to use relative paths for shell and file tools.
@@ -1451,7 +1458,8 @@ First release of this fork. The engine underneath is still upstream's, but this 
 - [@Autumn-27](https://github.com/Autumn-27)
 - [@neouks](https://github.com/neouks)
 
-[Unreleased]: https://github.com/BaaRai/UMBRA/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/utkarshkus/umbra/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/utkarshkus/umbra/releases/tag/v0.8.0
 [0.7.1]: https://github.com/BaaRai/UMBRA/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/BaaRai/UMBRA/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/BaaRai/UMBRA/compare/v0.5.1...v0.6.0

@@ -8,7 +8,7 @@
 # runner starts per task. A plain pull skips them, and the first task then fails
 # with "No such image".
 #
-# Set POSTGRES_PASSWORD in .env. The images default to 0.7.1: an upgrade is an
+# Set POSTGRES_PASSWORD in .env. The images default to 0.8.0: an upgrade is an
 # explicit UMBRA_IMAGE_TAG edit, not an implicit `pull` of a moving tag (set
 # UMBRA_IMAGE_TAG=latest to opt back into floating images). The image carries the
 # built-in /app/skills; this file does not mount a host skills/ directory. To use
@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   umbra:
-    image: ghcr.io/utkarshkus/umbra:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra:${UMBRA_IMAGE_TAG:-0.8.0}
     # Agent processes run as an unprivileged executor (-exec-uid): no setuid program
     # or file capability may raise them back to root.
     security_opt:
@@ -103,7 +103,7 @@ services:
     restart: unless-stopped
 
   umbra-runner:
-    image: ghcr.io/utkarshkus/umbra-runner:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-runner:${UMBRA_IMAGE_TAG:-0.8.0}
     networks:
       - runner-net
     volumes:
@@ -116,8 +116,8 @@ services:
     environment:
       DOCKER_SOCK: /var/run/docker.sock
       UMBRA_RUNNER_TOKEN: ${UMBRA_RUNNER_TOKEN:?Please set UMBRA_RUNNER_TOKEN in .env}
-      UMBRA_WORKER_IMAGE: ${UMBRA_WORKER_IMAGE:-ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}}
-      UMBRA_EGRESS_PROXY_IMAGE: ${UMBRA_EGRESS_PROXY_IMAGE:-ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}}
+      UMBRA_WORKER_IMAGE: ${UMBRA_WORKER_IMAGE:-ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.8.0}}
+      UMBRA_EGRESS_PROXY_IMAGE: ${UMBRA_EGRESS_PROXY_IMAGE:-ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.8.0}}
       UMBRA_WORKSPACE_ROOT: /app/data/tasks
       UMBRA_HOST_WORKSPACE_ROOT: ${UMBRA_HOST_WORKSPACE_ROOT:-./data/tasks}
       UMBRA_AUDIT_ROOT: /app/data/egress-audit
@@ -136,11 +136,11 @@ services:
   # Images the runner instantiates per task. They are pulled with
   # `docker compose -f docker-compose.ghcr.yml --profile build-only pull`.
   umbra-worker:
-    image: ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-worker:${UMBRA_IMAGE_TAG:-0.8.0}
     profiles: ["build-only"]
 
   umbra-egress-proxy:
-    image: ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.7.1}
+    image: ghcr.io/utkarshkus/umbra-egress-proxy:${UMBRA_IMAGE_TAG:-0.8.0}
     profiles: ["build-only"]
 
 networks:
