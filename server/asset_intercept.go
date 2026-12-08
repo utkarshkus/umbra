@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/db"
 )
 
 // --- asset intercept rule CRUD ---

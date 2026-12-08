@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/utkarshkus/umbra/db"
 )
 
 func TestWorkerControlRoutes(t *testing.T) {

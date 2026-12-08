@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
-// TestSandboxWebFetchBlocksNonScopeIP verifies that in ARTEX_SANDBOX=required
+// TestSandboxWebFetchBlocksNonScopeIP verifies that in UMBRA_SANDBOX=required
 // mode WebFetch blocks requests to non-scope IPs (IMDS, arbitrary public IP,
 // and un-scoped loopback servers) while allowing explicitly scoped targets.
 func TestSandboxWebFetchBlocksNonScopeIP(t *testing.T) {

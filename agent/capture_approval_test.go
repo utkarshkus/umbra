@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
 	"github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/guard"
+	"github.com/utkarshkus/umbra/intercept"
 )
 
 // Exercise the actual SDK event -> hook -> execution -> result path. No real

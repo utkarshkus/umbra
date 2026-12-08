@@ -10,13 +10,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
-// sandboxRequired puts the process in ARTEX_SANDBOX=required mode for one test.
+// sandboxRequired puts the process in UMBRA_SANDBOX=required mode for one test.
 func sandboxRequired(t *testing.T) {
 	t.Helper()
 	prev := agent.CurrentSandboxExecutor()

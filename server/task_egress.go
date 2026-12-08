@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 // Bounds on the audit tail this endpoint reads. The file grows for the whole

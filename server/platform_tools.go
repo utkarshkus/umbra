@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/db"
 )
 
 // Platform operation tools (for the built-in Auto agent): create/edit skills,
@@ -372,7 +372,7 @@ func (s *Server) toolCreateMCP() actool.CoreTool {
 				return actool.Errorf("name / transport are required"), nil
 			}
 			if sandboxBlocksStdioMCP(a.toDB()) {
-				return actool.Errorf("stdio MCP runtime profiles must be configured by an administrator while ARTEX_SANDBOX=required; use the MCP management page to register the profile name"), nil
+				return actool.Errorf("stdio MCP runtime profiles must be configured by an administrator while UMBRA_SANDBOX=required; use the MCP management page to register the profile name"), nil
 			}
 			id, err := s.m.pg.SaveMCP(a.toDB())
 			if err != nil {
@@ -392,7 +392,7 @@ func (s *Server) toolUpdateMCP() actool.CoreTool {
 				return actool.Errorf("id is required"), nil
 			}
 			if sandboxBlocksStdioMCP(a.toDB()) {
-				return actool.Errorf("stdio MCP runtime profiles must be configured by an administrator while ARTEX_SANDBOX=required; use the MCP management page to register the profile name"), nil
+				return actool.Errorf("stdio MCP runtime profiles must be configured by an administrator while UMBRA_SANDBOX=required; use the MCP management page to register the profile name"), nil
 			}
 			if _, err := s.m.pg.SaveMCP(a.toDB()); err != nil {
 				return actool.Errorf(err.Error()), nil

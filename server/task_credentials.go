@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/notify"
 )
 
 // Task credential HTTP handlers (#3). The agent-side write path is the

@@ -13,13 +13,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/utkarshkus/umbra/agent"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/intercept"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 // isFKViolation reports whether err is a Postgres foreign-key violation (SQLSTATE
@@ -943,7 +943,7 @@ func (e *Engine) ReadyFor(t *Task) bool {
 func (e *Engine) Run(ctx context.Context, t *Task) {
 	if e.sandboxMode == sandbox.ModeRequired {
 		if e.sandboxClient == nil {
-			log.Printf("[sandbox] refusing to start task %s: runner client unavailable (ARTEX_SANDBOX=required)", t.ID)
+			log.Printf("[sandbox] refusing to start task %s: runner client unavailable (UMBRA_SANDBOX=required)", t.ID)
 			e.paused.Store(t.ID, true)
 			return
 		}
@@ -957,7 +957,7 @@ func (e *Engine) Run(ctx context.Context, t *Task) {
 				_, _ = t.Store.AppendActivity(db.Activity{
 					Kind:    "system",
 					IsError: true,
-					Summary: "sandbox runner unavailable (ARTEX_SANDBOX=required): task paused, no local fallback",
+					Summary: "sandbox runner unavailable (UMBRA_SANDBOX=required): task paused, no local fallback",
 				})
 			}
 			return
@@ -965,7 +965,7 @@ func (e *Engine) Run(ctx context.Context, t *Task) {
 	} else if e.sandboxMode == sandbox.ModeOff && t.Store != nil {
 		_, _ = t.Store.AppendActivity(db.Activity{
 			Kind:    "system",
-			Summary: "sandbox=off: task running without container sandbox (ARTEX_SANDBOX=off)",
+			Summary: "sandbox=off: task running without container sandbox (UMBRA_SANDBOX=off)",
 		})
 	}
 	workers := e.m.Workers()

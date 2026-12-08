@@ -1,0 +1,14 @@
+apiVersion: v2
+name: umbra
+description: UMBRA panel, PostgreSQL and umbra-runner with the Kubernetes sandbox backend (no container runtime socket).
+type: application
+version: 0.1.0
+# ValidatingAdmissionPolicy with the CEL cidr() and quantity() libraries.
+kubeVersion: ">=1.31.0-0"
+home: https://github.com/BaaRai/UMBRA
+sources:
+  - https://github.com/BaaRai/UMBRA
+keywords:
+  - pentest
+  - security
+  - sandbox

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	pgdb "github.com/Autumn-27/artex/db"
 	"github.com/klauspost/compress/zstd"
+	pgdb "github.com/utkarshkus/umbra/db"
 )
 
 const archiveOutsideSecret = "root-only secret outside the payload"

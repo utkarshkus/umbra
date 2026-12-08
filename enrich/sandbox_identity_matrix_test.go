@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/utkarshkus/umbra/intercept"
+	"github.com/utkarshkus/umbra/sandbox"
 )
 
 // The review on ac3bcc2 asked for a matrix test covering, among other forms,

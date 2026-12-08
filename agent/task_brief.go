@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/utkarshkus/umbra/db"
+	"github.com/utkarshkus/umbra/intercept"
 )
 
 // TaskBrief is a compact coordination snapshot giving a worker immediate visibility

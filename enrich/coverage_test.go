@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/utkarshkus/umbra/db"
 )
 
 // ---------------------------------------------------------------------------
@@ -470,7 +470,7 @@ func TestDoDNSWithResolverDeadDB(t *testing.T) {
 func TestDoDNSQueryError(t *testing.T) {
 	e := testResolver(t)
 	e.as = deadAssetStore(t)
-	e.doDNS(1, "this-domain-does-not-exist-artex-test.example")
+	e.doDNS(1, "this-domain-does-not-exist-umbra-test.example")
 }
 
 func TestDoDNSCNAME(t *testing.T) {
