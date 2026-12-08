@@ -65,4 +65,4 @@ Rotated bindings are held per provider instance and origin/logical session, sync
 
 The provider, profile/API and settings UI changes are separate review units. Profile and draft-preview inputs normalize options before constructing or inspecting a provider; older clients retain their omitted-field and explicitly cleared-header semantics.
 
-This uses the same official `github.com/BaaRai/Norma v0.4.13` release as main. Request-scoped cache keys are applied by the UMBRA transport; endpoint fallback mirrors that pinned SDK release and is passed explicitly to the SDK. There is no personal fork or unreleased SDK prerequisite.
+This uses the same norma v0.4.13 release as main, kept in this repository under `third_party/norma`. Request-scoped cache keys are applied by the UMBRA transport; endpoint fallback mirrors that pinned SDK release and is passed explicitly to the SDK. There is no personal fork or unreleased SDK prerequisite.
