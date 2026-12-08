@@ -31,7 +31,7 @@ script in the same pull request.
 ## Commands to record
 
 ```bash
-git clone https://github.com/BaaRai/UMBRA.git
+git clone https://github.com/utkarshkus/umbra.git
 cd UMBRA
 cp .env.example .env
 # edit .env: POSTGRES_PASSWORD=change-me-please, UMBRA_RUNNER_TOKEN=$(openssl rand -hex 32)

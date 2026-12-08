@@ -10,11 +10,11 @@
 Self-hosted multi-agent offensive security. A planner explores, workers run real tools,
 and every finding stays bound to the assets and HTTP traffic that prove it.
 
-[![Release](https://badgen.net/github/release/BaaRai/UMBRA?label=release&color=6b34db)](https://github.com/BaaRai/UMBRA/releases)
-[![License](https://img.shields.io/github/license/BaaRai/UMBRA?color=6b34db)](LICENSE)
+[![Release](https://badgen.net/github/release/utkarshkus/umbra?label=release&color=6b34db)](https://github.com/utkarshkus/umbra/releases)
+[![License](https://img.shields.io/github/license/utkarshkus/umbra?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/BaaRai/UMBRA/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaaRai/UMBRA/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/UMBRA?color=6b34db)](go.mod)
+[![CI](https://github.com/utkarshkus/umbra/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/utkarshkus/umbra/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/utkarshkus/umbra?color=6b34db)](go.mod)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
 
 [Quick start](#quick-start) · [Install guide](INSTALL.md) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Installation](#installation) · [Configuration](#configuration) · [Security](SECURITY.md)
@@ -50,7 +50,7 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ## Quick start
 
 ```bash
-git clone https://github.com/BaaRai/UMBRA.git
+git clone https://github.com/utkarshkus/umbra.git
 cd UMBRA
 cp .env.example .env            # set POSTGRES_PASSWORD, UMBRA_RUNNER_TOKEN (and optionally an LLM key)
 docker compose build umbra umbra-runner
@@ -77,7 +77,7 @@ docker compose logs umbra | grep "Setup token"
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
-> Registry at `ghcr.io/baarai/umbra`; `0.7.1` and later pull anonymously. For pulling the
+> Registry at `ghcr.io/utkarshkus/umbra`; `0.7.1` and later pull anonymously. For pulling the
 > prebuilt image and all other installation paths (script, binaries, source, release archives),
 > see [Installation](#installation).
 
@@ -367,7 +367,7 @@ worker remains confined to the intent it claimed.
 ### Option 1: one-click install script (recommended)
 
 ```bash
-git clone https://github.com/BaaRai/UMBRA.git
+git clone https://github.com/utkarshkus/umbra.git
 cd UMBRA
 ./install.sh
 ```
@@ -388,7 +388,7 @@ first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
 Build from a checkout with Docker Compose:
 
 ```bash
-git clone https://github.com/BaaRai/UMBRA.git
+git clone https://github.com/utkarshkus/umbra.git
 cd UMBRA
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
 docker compose build umbra umbra-runner
@@ -419,7 +419,7 @@ Set the `UMBRA_PG_*` variables below. The example uses Docker Desktop's
 the reachable hostname of your database server.
 
 ```bash
-docker pull ghcr.io/baarai/umbra:latest
+docker pull ghcr.io/utkarshkus/umbra:latest
 
 mkdir -p data keys
 docker run -d --name umbra \
@@ -435,7 +435,7 @@ docker run -d --name umbra \
   -e UMBRA_JWT_KEY_DIR=/app/keys \
   -v "$PWD/data:/app/data" \
   -v "$PWD/keys:/app/keys" \
-  ghcr.io/baarai/umbra:latest
+  ghcr.io/utkarshkus/umbra:latest
 # → http://localhost:8787  (docker logs umbra | grep "Setup token")
 ```
 
@@ -460,8 +460,8 @@ checkout build. It pins `0.7.1` unless `UMBRA_IMAGE_TAG` overrides it. Download 
 `.env.example` once:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/UMBRA/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/UMBRA/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/utkarshkus/umbra/main/docker-compose.ghcr.yml
+curl -fsSLO https://raw.githubusercontent.com/utkarshkus/umbra/main/.env.example
 cp .env.example .env            # set POSTGRES_PASSWORD, UMBRA_RUNNER_TOKEN (openssl rand -hex 32)
 docker compose -f docker-compose.ghcr.yml --profile build-only pull
 # --profile build-only also pulls umbra-worker and umbra-egress-proxy. The runner
@@ -564,7 +564,7 @@ trust boundary, tool list, resource use and troubleshooting.
 
 ### Option 3: prebuilt binaries (Releases)
 
-Download the zip for your platform from [Releases](https://github.com/BaaRai/UMBRA/releases). It
+Download the zip for your platform from [Releases](https://github.com/utkarshkus/umbra/releases). It
 contains `umbra`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
 
 ```bash
@@ -584,7 +584,7 @@ neither.
 
 ```bash
 sha256sum -c SHA256SUMS                           # add --ignore-missing if you downloaded only some zips
-gh attestation verify <zip> --repo BaaRai/UMBRA   # built by this repository's release workflow
+gh attestation verify <zip> --repo utkarshkus/umbra   # built by this repository's release workflow
 ```
 
 ### Option 4: build the single binary from source
@@ -779,7 +779,7 @@ service, the `depends_on` block, and the `pgdata` volume from `docker-compose.ym
 ```yaml
 services:
   umbra:
-    image: ghcr.io/baarai/umbra:latest
+    image: ghcr.io/utkarshkus/umbra:latest
     security_opt:
       - "no-new-privileges:true"
     environment:
@@ -1024,8 +1024,8 @@ The `--profile build-only` build keeps the per-task sandbox images current with 
 same as `./update.sh` does; without it a pull that changed `Dockerfile.worker` or
 `Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
 
-If running the prebuilt `ghcr.io/baarai/umbra` container directly, pull the new tag (`docker pull
-ghcr.io/baarai/umbra:latest` or a pinned `:v<version>`) and recreate the container with the same
+If running the prebuilt `ghcr.io/utkarshkus/umbra` container directly, pull the new tag (`docker pull
+ghcr.io/utkarshkus/umbra:latest` or a pinned `:v<version>`) and recreate the container with the same
 `/app/data` and `/app/keys` mounts. If you run the prebuilt Compose stack, the update is:
 
 ```bash
