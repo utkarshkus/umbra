@@ -444,8 +444,29 @@ its own variable. The server percent-encodes it into the connection URL, so a pa
 `/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote a value that contains `#`, and write `$$` for a
 literal `$`. The `UMBRA_PG_*` variables take the password raw; quote it in a shell.
 
-The image includes a scanner toolchain (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`,
-`sqlmap`, `ripgrep`, `curl`, `npm`, …), baked nuclei templates
+The image includes an offensive toolchain grouped by phase:
+
+- **Web** — `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`, `sqlmap`.
+- **Recon / network** — `nmap` (a task-proxy TCP connect scan, not raw packets),
+  `subfinder`, `bbot`, `whois`, `dnsutils`, `arp-scan`, `netdiscover`.
+- **AD / credential** — `netexec` (`nxc`), `impacket`, `ldapsearch` (`ldap-utils`),
+  `hydra`, `ncrack`, `hashcat`, `john`.
+- **Transport** — `testssl` (TLS protocol/cipher/certificate posture), `ssh-audit`.
+- **Reverse engineering** — `binwalk` (firmware/blob carving) in the worker, plus
+  the optional `rea` and `ghidra` sidecars for binary and package analysis.
+- **Utilities** — `ripgrep`, `jq`, `curl`, `npm`, `openssl`, …
+
+Each tool has a focused skill under `/app/skills` (for example `netexec`,
+`tls-recon`, `ldap-recon`, `binwalk`, `nuclei-scan`) that carries its scope gates
+and evidence rules.
+
+Tools that must see a target's own bytes rather than the recording proxy's
+MITM-terminated view — `testssl` and `netexec` — are thin PATH wrappers that route
+through the SOCKS5 raw-TCP relay (`ALL_PROXY`) via `umbra-proxychains`; the real
+binaries are kept off PATH so they cannot be run on the no-route direct path by
+mistake. `ldapsearch` is run the same way: `umbra-proxychains ldapsearch …`.
+
+It also ships baked nuclei templates
 (`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), bundled ffuf wordlists
 (`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`, `subdomains.txt`,
 `params.txt` — see `wordlists/README.md`; bigger upstream sets via

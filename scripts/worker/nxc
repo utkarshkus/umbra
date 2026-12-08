@@ -1,0 +1,11 @@
+#!/bin/sh
+# nxc / netexec: UMBRA worker entry point for AD / SMB / LDAP / WinRM enumeration
+# and authentication testing.
+#
+# netexec (installed in its own venv at /opt/netexec, kept off PATH) opens raw
+# protocol sockets through impacket, which do not honour ALL_PROXY on their own.
+# umbra-proxychains LD_PRELOADs the SOCKS5 raw-TCP relay into the process so every
+# connection reaches the target and is recorded as evidence. TCP only: Kerberos and
+# other UDP paths are not relayed, so prefer the TCP variants.
+set -eu
+exec umbra-proxychains /opt/netexec/bin/nxc "$@"
