@@ -125,6 +125,10 @@ jobs:
         # race detector's own allocations.
         run: go test -race -p 1 $(go list ./... | grep -v '/traffic/hookvm$')
       - run: go test ./traffic/hookvm
+      - name: go test third_party/norma
+        # The in-repo norma copy is its own module, so ./... above skips it.
+        run: go test ./...
+        working-directory: third_party/norma
 
   # The go job above tests the version go.mod pins. A newer Go can break the
   # suite without any change to this repository: Go 1.27's compress/flate
