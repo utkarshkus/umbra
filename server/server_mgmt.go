@@ -2733,6 +2733,14 @@ var (
 	// prefixes are not blocked as a whole: the embedded address is judged.
 	modelNAT64Prefix = netip.MustParsePrefix("64:ff9b::/96") // the low 32 bits name an IPv4 host
 	model6to4Prefix  = netip.MustParsePrefix("2002::/16")    // bits 16 to 47 name an IPv4 host
+
+	// modelIPv4CompatPrefix is the deprecated IPv4-compatible IPv6 range ::a.b.c.d
+	// (RFC 4291 2.5.5.1): the low 32 bits name an IPv4 host, so - like NAT64 and
+	// 6to4 - such an address is judged by the IPv4 host it embeds. :: (unspecified)
+	// and ::1 (loopback) also live in ::/96 but are not IPv4-compatible forms and
+	// are judged as themselves. IPv4-mapped ::ffff:a.b.c.d is handled earlier by
+	// Unmap, before this.
+	modelIPv4CompatPrefix = netip.MustParsePrefix("::/96")
 )
 
 // modelEmbeddedIPv4 returns the IPv4 address a NAT64 or 6to4 address embeds.
@@ -2743,6 +2751,10 @@ func modelEmbeddedIPv4(addr netip.Addr) (netip.Addr, bool) {
 		return netip.AddrFrom4([4]byte(b[12:16])), true
 	case model6to4Prefix.Contains(addr):
 		return netip.AddrFrom4([4]byte(b[2:6])), true
+	case modelIPv4CompatPrefix.Contains(addr) && addr != netip.IPv6Unspecified() && addr != netip.IPv6Loopback():
+		// ::a.b.c.d - the low 32 bits name the IPv4 host (e.g. ::7f00:1 is
+		// 127.0.0.1, ::a9fe:a9fe is 169.254.169.254).
+		return netip.AddrFrom4([4]byte(b[12:16])), true
 	}
 	return netip.Addr{}, false
 }
