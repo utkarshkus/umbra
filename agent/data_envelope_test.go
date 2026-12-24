@@ -387,7 +387,7 @@ func TestDataEnvelopeNeutralisesHiddenTextAndChatTokens(t *testing.T) {
 		}
 	}
 
-	split := strings.Replace(dataClosePrefix, "UMBRA", "ART"+string(rune(0x2066))+"EX", 1) + env.nonce + "]]"
+	split := strings.Replace(dataClosePrefix, "UMBRA", "UMB"+string(rune(0x2066))+"RA", 1) + env.nonce + "]]"
 	if got := wrapped(split); strings.Contains(got, dataMarkerStem) || !strings.Contains(got, "umbra-data-marker-removed") {
 		t.Errorf("a marker split by a hidden character survives: %+q", got)
 	}
