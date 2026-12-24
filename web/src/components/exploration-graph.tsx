@@ -14,6 +14,7 @@ import {
   Panel,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
   ReactFlowProvider,
   type Edge as RFEdge,
   type Node as RFNode,
@@ -22,11 +23,14 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
+import dagre from "@dagrejs/dagre";
+
 import Link from "next/link";
 
 import {
   Bug,
   Compass,
+  Download,
   Flag,
   FlaskConical,
   Layers,
@@ -34,7 +38,9 @@ import {
   type LucideIcon,
   MessageSquareText,
   Target,
+  Wand2,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -43,8 +49,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { intlLocale, t } from "@/i18n";
 import { isUnverifiedFact } from "@/lib/dreamer";
+import { downloadBlob, renderGraphPNG } from "@/lib/graph-export";
 import { updateQuery } from "@/lib/navigation";
-import { type Tone, toneClasses } from "@/lib/status";
+import { statusMeta, type Tone, toneClasses } from "@/lib/status";
 import type { Edge, ExploreKind, TaskNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -136,6 +143,18 @@ function viewKind(n: TaskNode): ExploreKind {
 
 function prioTone(p: number): Tone {
   return p >= 8 ? "red" : p >= 5 ? "amber" : "slate";
+}
+
+// Canvas colours for the tones prioTone can return (the PNG export cannot use Tailwind classes).
+const prioHex: Partial<Record<Tone, string>> = { red: "#ef4444", amber: "#f59e0b", slate: "#64748b" };
+
+const legendKinds: ExploreKind[] = ["begin", "goal", "intent", "fact", "finding", "hint", "digest"];
+
+// Footer text of a node card in the PNG export; mirrors the card footer in ExploreNode.
+function exportFooter(n: TaskNode, kindLabel: string): string {
+  if (n.inherited && n.source_task_id) return t("Source #{id}", { id: n.source_task_id });
+  if (n.type === "goal" || n.type === "intent") return statusMeta(n.type, n.state).label;
+  return kindLabel;
 }
 
 const summaryFields: Record<ExploreKind, string[]> = {
@@ -251,6 +270,28 @@ function pushMap(m: Map<string, string[]>, k: string, v: string) {
 
 // computeLayout auto-layers nodes by longest path along edges (cycle-safe DFS
 // break + barycenter ordering), so origin → … → finding reads left-to-right.
+function dagreLayout(nodes: TaskNode[], edges: Edge[]): Map<string, { x: number; y: number }> {
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: "LR", nodesep: 70, ranksep: 140, marginx: 24, marginy: 24 });
+  g.setDefaultEdgeLabel(() => ({}));
+  const NODE_W = 220;
+  const NODE_H = 72;
+  const idset = new Set(nodes.map((n) => n.id));
+  for (const n of nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H });
+  for (const e of edges) {
+    if (idset.has(e.src) && idset.has(e.dst)) g.setEdge(e.src, e.dst);
+  }
+  dagre.layout(g);
+  const pos = new Map<string, { x: number; y: number }>();
+  for (const n of nodes) {
+    const nd = g.node(n.id) as { x?: number; y?: number } | undefined;
+    if (nd && typeof nd.x === "number" && typeof nd.y === "number") {
+      pos.set(n.id, { x: nd.x - NODE_W / 2, y: nd.y - NODE_H / 2 });
+    }
+  }
+  return pos;
+}
+
 function computeLayout(nodes: TaskNode[], edges: Edge[]): Map<string, { x: number; y: number }> {
   const order = nodes.map((n) => n.id);
   const idset = new Set(order);
@@ -645,11 +686,13 @@ function ExplorationGraphInner({
   edges,
   taskId,
   emptyHint = t("No exploration data"),
+  exportName,
 }: {
   nodes: TaskNode[];
   edges: Edge[];
   taskId?: string;
   emptyHint?: string;
+  exportName?: string;
 }) {
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<ExploreRFNode>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
@@ -660,6 +703,73 @@ function ExplorationGraphInner({
   // Collapsed view: folded members removed, their edges rewired onto the digest.
   const { viewNodes, viewEdges } = React.useMemo(() => collapseDigestGraph(nodes, edges), [nodes, edges]);
   const isEmpty = viewNodes.length === 0;
+  const [exporting, setExporting] = React.useState(false);
+
+  // JSON export: the graph exactly as loaded (folded digest members included), not the collapsed view.
+  const exportJSON = () => {
+    const body = JSON.stringify({ exported_at: new Date().toISOString(), nodes, edges }, null, 2);
+    downloadBlob(new Blob([body], { type: "application/json" }), `${exportName}.json`);
+  };
+
+  // PNG export: the collapsed view as drawn, at the current node positions (drags included).
+  // Drawn from data, so nodes outside the viewport are exported too.
+  const exportPNG = async () => {
+    setExporting(true);
+    try {
+      const { blob, scale } = await renderGraphPNG({
+        nodes: rfNodes.map((rn) => {
+          const n = rn.data.node;
+          const meta = typeMeta[viewKind(n)] ?? typeMeta.intent;
+          const stateful = n.type === "goal" || n.type === "intent";
+          return {
+            id: n.id,
+            x: rn.position.x,
+            y: rn.position.y,
+            label: meta.label,
+            color: meta.hex,
+            summary: nodeSummary(n) || meta.label,
+            footer: exportFooter(n, meta.label),
+            priority: stateful && n.priority > 0 ? n.priority : undefined,
+            priorityColor: prioHex[prioTone(n.priority)],
+            live: !n.inherited && n.type === "intent" && n.state === "running",
+          };
+        }),
+        edges: rfEdges.map((e) => ({
+          source: e.source,
+          target: e.target,
+          label: typeof e.label === "string" ? e.label : "",
+          color: e.style?.stroke ?? "#94a3b8",
+          live: e.animated,
+        })),
+        kinds: legendKinds.map((k) => ({ label: typeMeta[k].label, color: typeMeta[k].hex })),
+        rels: Object.entries(relLabel).map(([k, v]) => ({ label: v, color: relColor[k] })),
+        dark: document.documentElement.classList.contains("dark"),
+      });
+      downloadBlob(blob, `${exportName}.png`);
+      if (scale < 1) {
+        toast.info(t("Large graph: PNG exported at {percent}% scale", { percent: Math.round(scale * 100) }));
+      }
+    } catch (e) {
+      toast.error(t("Export failed: {error}", { error: (e as Error).message }));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const rfRef = React.useRef<ReactFlowInstance<ExploreRFNode, RFEdge> | null>(null);
+  // "Re-arrange": drop manual drags and stale positions preserved across polls,
+  // re-apply the crossing-reduced auto-layout to every node, then refit the view.
+  const reArrange = React.useCallback(() => {
+    // Dagre layered layout: minimizes edge crossings at compact spacing.
+    const layout = dagreLayout(viewNodes, viewEdges);
+    setRfNodes((prev) =>
+      prev.map((n) => {
+        const pos = layout.get(n.id);
+        return pos ? { ...n, position: { x: pos.x, y: pos.y } } : n;
+      }),
+    );
+    requestAnimationFrame(() => rfRef.current?.fitView({ padding: 0.2, duration: 400 }));
+  }, [viewNodes, viewEdges, setRfNodes]);
 
   React.useEffect(() => {
     setSelected((cur) => (cur ? (nodesById.get(cur.id) ?? cur) : cur));
@@ -706,6 +816,9 @@ function ExplorationGraphInner({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={(_, node) => setSelected(node.data.node)}
+        onInit={(inst) => {
+          rfRef.current = inst;
+        }}
         nodeTypes={nodeTypes}
         fitView
         fitViewOptions={{ padding: 0.2 }}
@@ -741,7 +854,7 @@ function ExplorationGraphInner({
           <div className="bg-card/95 flex flex-col gap-2.5 rounded-lg border p-3 text-xs shadow-sm backdrop-blur">
             {isEmpty && <span className="text-muted-foreground">{emptyHint}</span>}
             <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-              {(["begin", "goal", "intent", "fact", "finding", "hint", "digest"] as ExploreKind[]).map((k) => {
+              {legendKinds.map((k) => {
                 const m = typeMeta[k];
                 const Icon = m.icon;
                 return (
@@ -764,6 +877,24 @@ function ExplorationGraphInner({
             </div>
           </div>
         </Panel>
+        {exportName && (
+          <Panel position="top-right">
+            <div className="flex items-center gap-1 rounded-lg border bg-card/95 p-1 shadow-sm backdrop-blur">
+              <Button variant="ghost" size="sm" onClick={reArrange} disabled={isEmpty}>
+                <Wand2 />
+                {t("Re-arrange")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={exportJSON} disabled={nodes.length === 0}>
+                <Download />
+                {t("Export JSON")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void exportPNG()} disabled={isEmpty || exporting}>
+                <Download />
+                {exporting ? t("Exporting…") : t("Export PNG")}
+              </Button>
+            </div>
+          </Panel>
+        )}
       </ReactFlow>
       <NodeDetailSheet
         node={selected}
@@ -784,6 +915,7 @@ export function ExplorationGraph({
   className,
   emptyHint,
   taskId,
+  exportName,
 }: {
   nodes: TaskNode[];
   edges: Edge[];
@@ -791,11 +923,13 @@ export function ExplorationGraph({
   emptyHint?: string;
   /** When set, intent-node drawers link to that intent's session in the task view. */
   taskId?: string;
+  // File name stem for the export buttons; they are shown only when it is set.
+  exportName?: string;
 }) {
   return (
     <div className={cn("w-full overflow-hidden rounded-xl", className)}>
       <ReactFlowProvider>
-        <ExplorationGraphInner nodes={nodes} edges={edges} taskId={taskId} emptyHint={emptyHint} />
+        <ExplorationGraphInner nodes={nodes} edges={edges} taskId={taskId} exportName={exportName} emptyHint={emptyHint} />
       </ReactFlowProvider>
     </div>
   );
