@@ -193,7 +193,7 @@ mention_question() {
       if (line ~ /^>/) { note("quoted text"); next }
       gone = ""
       gsub(/\037/, "")                    # the separator below has to be the only one
-      if (!asked && match(blank($0), /@[Aa][Rr][Tt][Ee][Xx]-[Bb][Oo][Tt]/)) {
+      if (!asked && match(blank($0), /@[Uu][Mm][Bb][Rr][Aa]-[Bb][Oo][Tt]/)) {
         asked = 1
         print substr($0, 1, RSTART + RLENGTH - 1) "\037" substr($0, RSTART + RLENGTH)
       } else print
