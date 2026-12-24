@@ -34,7 +34,8 @@ script in the same pull request.
 git clone https://github.com/utkarshkus/umbra.git
 cd UMBRA
 cp .env.example .env
-# edit .env: POSTGRES_PASSWORD=change-me-please, UMBRA_RUNNER_TOKEN=$(openssl rand -hex 32)
+# edit .env: POSTGRES_PASSWORD=change-me-please, and after UMBRA_RUNNER_TOKEN= paste what
+# `openssl rand -hex 32` prints in a shell (Compose runs no command it finds in .env)
 docker compose build umbra umbra-runner
 docker compose --profile build-only build umbra-worker umbra-egress-proxy
 docker compose up -d
@@ -59,6 +60,6 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 
 ## What not to show
 
-- A real setup token, database password, API key or JWT.
+- A real setup token, runner token, database password, API key or JWT.
 - Real target names or captured traffic.
 - A terminal history or shell prompt containing a username you do not want published.

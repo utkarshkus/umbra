@@ -2,7 +2,7 @@
 
 Status: **the former Go/bubblewrap implementation prerequisite is superseded**.
 Reconciled 2026-12-02 against main
-[`8f91643`](https://github.com/BaaRai/UMBRA/tree/8f91643).
+[`8f91643`](https://github.com/utkarshkus/umbra/tree/8f91643).
 The historical filename is retained so existing PR/issue links keep working.
 Companion: [scope/audit design and completion matrix](managed-execution-scope-and-audit.md).
 
@@ -67,7 +67,7 @@ The larger budget contract is in the [main design](managed-execution-scope-and-a
 
 ## Lifecycle work now merged
 
-[PR #764](https://github.com/BaaRai/UMBRA/pull/764) is merged at this baseline.
+[PR #764](https://github.com/utkarshkus/umbra/pull/764) is merged at this baseline.
 It serializes task lifecycle changes, rejects unproven exec completion, removes
 the exact worker after timeout/cancellation/failure, preserves replacement workers
 from delayed cleanup, and removes workers before deleting their networks.
