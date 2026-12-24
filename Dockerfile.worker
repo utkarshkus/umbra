@@ -97,6 +97,16 @@ RUN set -eux; \
     frida --version; \
     frida-ps --version
 
+# Extra recon packages, best-effort: a name missing from bookworm is skipped
+# instead of failing the whole image (nikto is not in Debian; use nuclei).
+RUN set -eux; \
+    apt-get update; \
+    for pkg in dirb hydra whatweb wafw00f dnsrecon sslscan whois unzip; do \
+      apt-get install -y --no-install-recommends "$pkg" || echo "SKIP: $pkg unavailable"; \
+    done; \
+    find / -xdev -perm /6000 -type f -exec chmod a-s {} + ; \
+    rm -rf /var/lib/apt/lists/*
+
 # umbra-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
 # a __pycache__ shipped inside /workspace. Prebuilding the system modules here
 # keeps imports from recompiling the stdlib and installed packages on every run.
@@ -139,9 +149,19 @@ RUN chmod 0755 /usr/local/bin/umbra-adb-broker
 COPY --from=wrap-build /out/umbra-android-surface /usr/local/bin/umbra-android-surface
 RUN chmod 0755 /usr/local/bin/umbra-android-surface
 
-# Bundled ffuf binary + wordlists: the agent runs in this image, not in the panel.
+# Bundled ffuf binary: the agent runs in this image, not in the panel.
 COPY --from=wrap-build /out/ffuf /usr/local/bin/ffuf
 RUN chmod 0755 /usr/local/bin/ffuf
+
+# Recon/web tooling: static Go binaries + sqlmap + nuclei templates, copied from
+# the already-built panel image (umbra:local) so they match this architecture.
+# (ffuf comes from wrap-build above.)
+COPY --from=umbra:local /usr/local/bin/nuclei /usr/local/bin/httpx /usr/local/bin/dalfox /usr/local/bin/subfinder /usr/local/bin/katana /usr/local/bin/
+COPY --from=umbra:local /opt/sqlmap /opt/sqlmap
+COPY --from=umbra:local /opt/nuclei-templates /opt/nuclei-templates
+RUN ln -sf /opt/sqlmap/sqlmap.py /usr/local/bin/sqlmap
+
+# Bundled ffuf wordlists: the agent runs in this image, not in the panel.
 COPY wordlists/ /opt/wordlists/
 RUN chmod -R a+rX /opt/wordlists
 
@@ -155,5 +175,7 @@ ENV HOME=/home/exec \
     LANG=C.UTF-8 \
     TERM=xterm \
     WORDLISTS_DIR=/opt/wordlists \
-    FFUF_WORDLISTS_DIR=/opt/wordlists
+    FFUF_WORDLISTS_DIR=/opt/wordlists \
+    NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates \
+    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
 CMD ["sleep", "infinity"]
