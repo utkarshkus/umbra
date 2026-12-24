@@ -7,6 +7,7 @@ package hook
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/Autumn-27/norma/llm"
 )
@@ -77,9 +78,21 @@ func (r *Registry) run(ctx context.Context, t EventType, ev Event) []Result {
 	ev.Type = t
 	var out []Result
 	for _, f := range r.byType[t] {
-		out = append(out, f(ctx, ev))
+		out = append(out, runOne(ctx, t, f, ev))
 	}
 	return out
+}
+
+// runOne invokes a single hook and fails closed: a panicking hook becomes a
+// block, so a hook that cannot evaluate a call (e.g. an unreachable rule store)
+// halts the call instead of letting it through.
+func runOne(ctx context.Context, t EventType, f Func, ev Event) (res Result) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			res = Result{Decision: "block", Message: fmt.Sprintf("a %s hook failed; the call was blocked", t)}
+		}
+	}()
+	return f(ctx, ev)
 }
 
 // --- harness.HookRunner implementation ---
