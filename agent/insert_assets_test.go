@@ -10,17 +10,21 @@ import (
 	"github.com/utkarshkus/umbra/db"
 )
 
-// testDB opens a DB connection, skipping if PG is unavailable.
+// testDB returns a DB backed by a per-test, freshly migrated+seeded schema,
+// isolated from other tests and dropped on cleanup. See db_isolation_test.go.
 func testDB(t *testing.T) *db.DB {
 	t.Helper()
-	dsn, _, err := db.DSN()
+	base, _, err := db.DSN()
 	if err != nil {
 		db.SkipPGUnavailable(t, err)
 	}
-	d, err := db.Open(dsn)
+	admin := isoAdminConn(t, base)
+	schema := testSchema(t, admin)
+	d, err := db.Open(isoSchemaDSN(base, schema))
 	if err != nil {
 		db.SkipPGUnavailable(t, err)
 	}
+	t.Cleanup(func() { _ = d.Close() })
 	return d
 }
 
