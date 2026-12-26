@@ -363,3 +363,46 @@ func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 		}
 	}
 }
+
+// Dockerfile.worker fetches the recon tools itself, with the pins of the main
+// Dockerfile. It must not copy from an image that only a local panel build
+// creates: the release builds the worker on its own runner.
+func TestWorkerDockerfileToolPinsMatchMainDockerfile(t *testing.T) {
+	read := func(name string) string {
+		raw, err := os.ReadFile(filepath.Join("..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(raw), "\r\n", "\n")
+	}
+	argRe := regexp.MustCompile(`(?m)^ARG ((?:NUCLEI|HTTPX|SUBFINDER|KATANA|DALFOX|SQLMAP|TESTSSL|NETEXEC)_\w+)=(\S*)$`)
+	pins := func(text string) map[string]string {
+		out := map[string]string{}
+		for _, m := range argRe.FindAllStringSubmatch(text, -1) {
+			out[m[1]] = m[2]
+		}
+		return out
+	}
+	worker := read("Dockerfile.worker")
+	mainPins, workerPins := pins(read("Dockerfile")), pins(worker)
+	for _, key := range []string{"NUCLEI_VERSION", "NUCLEI_TEMPLATES_COMMIT", "SQLMAP_COMMIT", "TESTSSL_COMMIT", "NETEXEC_VERSION"} {
+		if mainPins[key] == "" {
+			t.Errorf("Dockerfile: ARG %s is missing or empty", key)
+		}
+	}
+	for key, want := range mainPins {
+		if got := workerPins[key]; got != want {
+			t.Errorf("Dockerfile.worker %s = %q, want %q (matching Dockerfile)", key, got, want)
+		}
+	}
+
+	stages := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^FROM .* AS (\S+)$`).FindAllStringSubmatch(worker, -1) {
+		stages[m[1]] = true
+	}
+	for _, m := range regexp.MustCompile(`(?m)^COPY --from=(\S+)`).FindAllStringSubmatch(worker, -1) {
+		if !stages[m[1]] {
+			t.Errorf("Dockerfile.worker copies from %q, which is not one of its stages", m[1])
+		}
+	}
+}
