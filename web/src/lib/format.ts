@@ -49,9 +49,16 @@ export function formatShortDateTime(
   { seconds = true, year = false, empty = "" }: { seconds?: boolean; year?: boolean; empty?: string } = {},
 ): string {
   if (value == null || value === "") return empty;
-  const date = new Date(value);
+  // API timestamps are UTC. A bare string without a zone marker is parsed by the
+  // runtime as LOCAL time (wrong), so treat it as UTC first; all times are then
+  // displayed in IST (Asia/Kolkata).
+  const date =
+    typeof value === "string" && !/([zZ])|([+-]\d\d:?\d\d)$/.test(value)
+      ? new Date(`${value.replace(" ", "T")}Z`)
+      : new Date(value);
   if (Number.isNaN(date.getTime())) return empty;
   return date.toLocaleString(intlLocale, {
+    timeZone: "Asia/Kolkata",
     ...(year ? { year: "2-digit" as const } : {}),
     month: "2-digit",
     day: "2-digit",
