@@ -23,10 +23,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
-import dagre from "@dagrejs/dagre";
-
 import Link from "next/link";
 
+import dagre from "@dagrejs/dagre";
 import {
   Bug,
   Compass,
@@ -929,7 +928,13 @@ export function ExplorationGraph({
   return (
     <div className={cn("w-full overflow-hidden rounded-xl", className)}>
       <ReactFlowProvider>
-        <ExplorationGraphInner nodes={nodes} edges={edges} taskId={taskId} exportName={exportName} emptyHint={emptyHint} />
+        <ExplorationGraphInner
+          nodes={nodes}
+          edges={edges}
+          taskId={taskId}
+          exportName={exportName}
+          emptyHint={emptyHint}
+        />
       </ReactFlowProvider>
     </div>
   );
