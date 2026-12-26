@@ -68,10 +68,13 @@ test("formatDurationMs renders negative and non-finite durations as 0s", () => {
 });
 
 test("formatShortDateTime honours the seconds, year and empty options", () => {
+  // A zoneless timestamp is read as UTC and rendered in IST (Asia/Kolkata, +05:30),
+  // so 14:03:22Z shows as 19:33:22 (07:33:22 PM). The timeZone is explicit in
+  // format.ts, so this holds regardless of the runner's local zone.
   const ts = "2026-11-26T14:03:22";
-  assert.match(formatShortDateTime(ts), /^11\/26, 0?2:03:22\s?PM$/);
-  assert.match(formatShortDateTime(ts, { seconds: false }), /^11\/26, 0?2:03\s?PM$/);
-  assert.match(formatShortDateTime(ts, { year: true, seconds: false }), /^11\/26\/26, 0?2:03\s?PM$/);
+  assert.match(formatShortDateTime(ts), /^11\/26, 0?7:33:22\s?PM$/);
+  assert.match(formatShortDateTime(ts, { seconds: false }), /^11\/26, 0?7:33\s?PM$/);
+  assert.match(formatShortDateTime(ts, { year: true, seconds: false }), /^11\/26\/26, 0?7:33\s?PM$/);
   assert.equal(formatShortDateTime("", { empty: "—" }), "—");
   assert.equal(formatShortDateTime(undefined), "");
 });
