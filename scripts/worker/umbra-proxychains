@@ -1,0 +1,66 @@
+#!/bin/sh
+# umbra-proxychains: run a target-touching tool through the task SOCKS5 raw-TCP
+# relay (ALL_PROXY).
+#
+# The worker container has no direct network route (the same reason /usr/bin/nmap
+# is replaced by cmd/umbra-nmap). Two proxy paths exist:
+#   - HTTP(S)_PROXY -> the recording proxy, which MITM-terminates TLS to capture
+#     request/response bodies as evidence. Correct for HTTP tools (nuclei, httpx,
+#     sqlmap), wrong for anything that must see the target's own certificate or
+#     speak a non-HTTP protocol: it would analyze the proxy, not the target.
+#   - ALL_PROXY -> the SOCKS5 raw-TCP relay: a byte-for-byte tunnel recorded as a
+#     raw_tcp_streams row. The real server bytes are both reached and kept as
+#     evidence.
+#
+# So TLS posture scanners (testssl) and protocol tools (netexec: SMB/LDAP/WinRM)
+# route here, over SOCKS5. TCP only: the relay refuses UDP ASSOCIATE and BIND.
+set -eu
+
+if [ "$#" -eq 0 ]; then
+  echo "umbra-proxychains: usage: umbra-proxychains <command> [args...]" >&2
+  exit 2
+fi
+
+raw="${ALL_PROXY:-${all_proxy:-}}"
+if [ -z "$raw" ]; then
+  echo "umbra-proxychains: ALL_PROXY is not set, so there is no route to any target. Nothing ran; any result would be INCONCLUSIVE, not evidence that a port, cipher or service is unavailable." >&2
+  exit 3
+fi
+
+scheme=${raw%%://*}
+rest=${raw#*://}
+rest=${rest#*@}            # drop any user:pass@ prefix
+host=${rest%%:*}
+port=${rest##*:}
+
+case "$scheme" in
+  socks5 | socks5h) : ;;
+  *)
+    echo "umbra-proxychains: ALL_PROXY scheme '$scheme' is not socks5; refusing to route target traffic over a TLS-terminating or plain-HTTP proxy, which would corrupt the result." >&2
+    exit 3
+    ;;
+esac
+
+if [ -z "$host" ] || [ "$host" = "$rest" ] || [ -z "$port" ] || [ "$port" = "$rest" ]; then
+  echo "umbra-proxychains: could not parse host:port from ALL_PROXY='$raw'." >&2
+  exit 3
+fi
+
+conf="$(mktemp)"
+trap 'rm -f "$conf"' EXIT INT TERM
+
+# strict_chain with one proxy; proxy_dns resolves the target name at the relay
+# (socks5h semantics), matching the egress policy's pinned DNS. proxychains4
+# LD_PRELOADs libc connect() into the command and every child it spawns, so all
+# TCP connections (openssl, python/impacket sockets, bash /dev/tcp) traverse the
+# relay.
+cat > "$conf" <<EOF
+strict_chain
+proxy_dns
+tcp_read_time_out 15000
+tcp_connect_time_out 10000
+[ProxyList]
+socks5 $host $port
+EOF
+
+exec proxychains4 -q -f "$conf" "$@"
