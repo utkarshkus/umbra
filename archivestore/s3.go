@@ -140,7 +140,12 @@ func New(c Config) (*Store, error) {
 }
 
 func (s *Store) URI(taskID, archiveID int64, checksum string) string {
-	return "s3://" + s.bucket + "/" + s.prefix + fmt.Sprintf("task-%d-%d-%s.tar.zst", taskID, archiveID, checksum)
+	location := url.URL{
+		Scheme: "s3",
+		Host:   s.bucket,
+		Path:   "/" + s.prefix + fmt.Sprintf("task-%d-%d-%s.tar.zst", taskID, archiveID, checksum),
+	}
+	return location.String()
 }
 
 func (s *Store) key(uri string) (string, error) {
@@ -180,15 +185,10 @@ func (s *Store) Upload(ctx context.Context, uri, filename, checksum string) erro
 	if err != nil {
 		return err
 	}
-	const partSize = 8 << 20
 	uploader := transfermanager.New(s.client, func(o *transfermanager.Options) {
-		o.PartSizeBytes = partSize
-		// A file of exactly one part goes up as a single PutObject.
-		o.MultipartUploadThreshold = partSize + 1
+		o.PartSizeBytes = 8 << 20
+		o.MultipartUploadThreshold = 8 << 20
 		o.Concurrency = 2
-		// A failed multipart upload is aborted by the transfer manager on a
-		// fresh context with this bound, so the abort still runs when ctx is
-		// the reason the upload failed.
 		o.FailTimeout = 30 * time.Second
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})

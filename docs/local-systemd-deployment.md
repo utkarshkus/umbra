@@ -34,7 +34,7 @@ Directory ownership and modes:
 
 - `<install-dir>` (`/opt/umbra`): `root:<umbra-user>`, mode `0755` (executable `/opt/umbra/umbra` mode `0755`).
 - `<install-dir>/data` (`/opt/umbra/data`): `<umbra-user>:<umbra-user>`, mode `0770` so the service user (and, in a root-run deployment using an executor group, that group) can write task run directories while blocking world access.
-- `<install-dir>/keys` (`/opt/umbra/keys`): `<umbra-user>:<umbra-user>`, mode `0700`. Holds `jwt.key` and `secret.key` (mode `0600`) outside the browsable `data/` directory. `docs/examples/umbra.service` sets `Environment=UMBRA_JWT_KEY_DIR=/opt/umbra/keys` so the non-root service writes key files here rather than into `root`-owned `/opt/umbra` (if `UMBRA_JWT_KEY_DIR` were left unset, UMBRA would fall back to `<install-dir>` and fail to create `jwt.key` and `secret.key` when `<install-dir>` is `root:<umbra-user>` `0755`).
+- `<install-dir>/keys` (`/opt/umbra/keys`): `<umbra-user>:<umbra-user>`, mode `0700`. Holds `jwt.key` and `secret.key` (mode `0600`) outside the browsable `data/` directory. `docs/examples/umbra.service` sets `Environment=UMBRA_JWT_KEY_DIR=/opt/umbra/keys` so the non-root service writes key files here rather than into `root`-owned `/opt/umbra` (if `UMBRA_JWT_KEY_DIR` were left unset, UMBRA would fall back to `<install-dir>/keys`, or to `<install-dir>` itself when a key file is already there, and fail to create it when `<install-dir>` is `root:<umbra-user>` `0755`).
 - `<install-dir>/config.json` (`/opt/umbra/config.json`): `<umbra-user>:<umbra-user>`, mode `0600`.
 
 ## Database and credentials

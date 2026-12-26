@@ -18,6 +18,11 @@ services:
     networks:
       - default
       - runner-net
+      # Traffic capture in sandbox mode: the chained task egress proxies reach
+      # the recording proxy (:8788) here, on an internal network of its own.
+      # The panel stays off egress-net, where every task proxy and any
+      # container an operator attaches would reach :8787 and :8788.
+      - capture-net
     depends_on:
       umbra-runner:
         condition: service_healthy
@@ -40,18 +45,47 @@ services:
       - ${UMBRA_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - ./data/tasks:/app/data/tasks
       - ./data/egress-audit:/app/data/egress-audit
+      # Each UMBRA_WORKER_EXTRA_BIND_ROOTS entry MUST also be identity-mounted here,
+      # read-only, at the SAME host path, so the runner can resolve the real
+      # (symlink-followed) source and prove it stays inside the root. Example:
+      # - /srv/kb:/srv/kb:ro
     environment:
       DOCKER_SOCK: /var/run/docker.sock
       UMBRA_RUNNER_TOKEN: ${UMBRA_RUNNER_TOKEN:?Please set UMBRA_RUNNER_TOKEN in .env}
       UMBRA_WORKER_IMAGE: ${UMBRA_WORKER_IMAGE:-umbra-worker:local}
       UMBRA_EGRESS_PROXY_IMAGE: ${UMBRA_EGRESS_PROXY_IMAGE:-umbra-egress-proxy:local}
+      # Extra operator bind mounts added to every worker (HOST:/mnt/extra/<subpath>[:ro], read-only, strictly under /mnt/extra outside /workspace); see .env.example.
+      UMBRA_WORKER_EXTRA_BINDS: ${UMBRA_WORKER_EXTRA_BINDS:-}
+      # Allowlist of host roots (comma-separated absolute paths) extra-bind sources
+      # must sit under; each MUST also be identity-mounted RO into this runner (see
+      # volumes). Empty => extra binds are refused. See .env.example.
+      UMBRA_WORKER_EXTRA_BIND_ROOTS: ${UMBRA_WORKER_EXTRA_BIND_ROOTS:-}
       UMBRA_WORKSPACE_ROOT: /app/data/tasks
       UMBRA_HOST_WORKSPACE_ROOT: ${UMBRA_HOST_WORKSPACE_ROOT:-./data/tasks}
       UMBRA_AUDIT_ROOT: /app/data/egress-audit
       UMBRA_HOST_AUDIT_ROOT: ${UMBRA_HOST_AUDIT_ROOT:-./data/egress-audit}
+      # Optional: host path of the key dir, used only to refuse extra binds that
+      # resolve into it. Unset => derived from the host data dir (keys/ is a sibling
+      # of data/). Set this only if your keys live outside the compose install dir.
+      UMBRA_HOST_KEYS_ROOT: ${UMBRA_HOST_KEYS_ROOT:-}
       UMBRA_TASK_NET_PREFIX: ${UMBRA_TASK_NET_PREFIX:-umbra-task-}
+      # Worker filesystem policy (Linux Landlock): "enforce" (default) confines
+      # every agent command and degrades with a stderr warning where the kernel
+      # or runtime cannot enforce it; "required" fails such an exec closed;
+      # "off" skips the policy. See docs/SANDBOX.md.
+      UMBRA_LANDLOCK: ${UMBRA_LANDLOCK:-enforce}
       UMBRA_EGRESS_NET: ${UMBRA_EGRESS_NET:-egress-net}
       UMBRA_TASK_DNS: ${UMBRA_TASK_DNS:-}
+      UMBRA_WORKER_KVM: ${UMBRA_WORKER_KVM:-}
+      UMBRA_WORKER_KVM_GID: ${UMBRA_WORKER_KVM_GID:-}
+      UMBRA_WORKER_MEMORY_MIB: ${UMBRA_WORKER_MEMORY_MIB:-}
+      # Recording proxy on capture-net. While traffic capture is on, each task's
+      # egress proxy joins that network, checks a request against the task scope
+      # first, then sends it through here to be recorded. Set to an empty value
+      # to keep worker traffic out of the recording (the proxy then dials
+      # targets directly).
+      UMBRA_CAPTURE_UPSTREAM: ${UMBRA_CAPTURE_UPSTREAM-umbra:8788}
+      UMBRA_CAPTURE_NET: ${UMBRA_CAPTURE_NET:-capture-net}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$UMBRA_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
       interval: 5s
@@ -79,3 +113,7 @@ networks:
   egress-net:
     name: ${UMBRA_EGRESS_NET:-egress-net}
     driver: bridge
+  capture-net:
+    name: ${UMBRA_CAPTURE_NET:-capture-net}
+    driver: bridge
+    internal: true

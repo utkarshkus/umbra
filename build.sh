@@ -186,7 +186,10 @@ package_binary() {
   command -v zip >/dev/null 2>&1 || die "packaging requires zip"
   rm -rf "$package_root" "$archive"
   mkdir -p "$package_root"
-  cp "$binary" "$package_root/"
+  # UMBRA_OUTPUT controls the build path, but the launchers use a fixed name.
+  local packaged_binary=umbra
+  if [ "$goos" = windows ]; then packaged_binary=umbra.exe; fi
+  cp "$binary" "$package_root/$packaged_binary"
   # The guardian start script is the official entry point: the page's one-click
   # update relies on it to relaunch the process after it exits; running the umbra
   # binary directly means it never comes back up after an update. Ship only the one

@@ -5,9 +5,9 @@ type: application
 version: 0.1.0
 # ValidatingAdmissionPolicy with the CEL cidr() and quantity() libraries.
 kubeVersion: ">=1.31.0-0"
-home: https://github.com/utkarshkus/umbra
+home: https://github.com/utkarshkus/UMBRA
 sources:
-  - https://github.com/utkarshkus/umbra
+  - https://github.com/utkarshkus/UMBRA
 keywords:
   - pentest
   - security
