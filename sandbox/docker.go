@@ -1690,8 +1690,11 @@ func (b *DockerBackend) ensureTaskStateCaptureAdmitted(ctx context.Context, tc *
 	// panel restarted) recreates a chained proxy, which holds the old one.
 	// The egress proxy allowlist also carries the read-only OSINT infra hosts so
 	// passive recon can reach them; they never enter the task's target scope.
+	// They are a compile-time constant added to every proxy, so they stay out of
+	// the fingerprint: the fingerprint captures per-task variation to decide when
+	// to recreate the proxy, and a constant there would only churn every proxy.
 	proxyDomains := append(append([]string{}, scopeDomains...), reconInfraDomains...)
-	sh := scopeFingerprint(proxyDomains, scopeCIDRs, denyRules)
+	sh := scopeFingerprint(scopeDomains, scopeCIDRs, denyRules)
 	extraHostsHash := extraHostsFingerprint(b.cfg.TaskExtraHosts)
 	if tc.capture {
 		sh += "|capture=" + b.cfg.CaptureUpstream + "|" + b.cfg.CaptureNet + "|" + tc.captureToken

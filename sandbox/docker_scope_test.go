@@ -127,15 +127,18 @@ func TestDockerBackendRecreatesProxyWhenScopeApproved(t *testing.T) {
 	if proxyDeletes != 3 || len(proxyEnvs) != 3 {
 		t.Fatalf("proxyDeletes=%d len(proxyEnvs)=%d, want 3/3", proxyDeletes, len(proxyEnvs))
 	}
-	if got := envVal(proxyEnvs[0], "UMBRA_SCOPE_DOMAINS"); got != "" {
-		t.Fatalf("initial UMBRA_SCOPE_DOMAINS = %q, want empty", got)
+	// The read-only OSINT infra hosts are always appended to the proxy allowlist,
+	// so UMBRA_SCOPE_DOMAINS carries them even before and after target scope.
+	reconCSV := strings.Join(reconInfraDomains, ",")
+	if got := envVal(proxyEnvs[0], "UMBRA_SCOPE_DOMAINS"); got != reconCSV {
+		t.Fatalf("initial UMBRA_SCOPE_DOMAINS = %q, want %q", got, reconCSV)
 	}
 	approvedDomains := envVal(proxyEnvs[1], "UMBRA_SCOPE_DOMAINS")
-	if approvedDomains != "xxx.com" {
-		t.Fatalf("approved UMBRA_SCOPE_DOMAINS = %q, want xxx.com", approvedDomains)
+	if approvedDomains != "xxx.com,"+reconCSV {
+		t.Fatalf("approved UMBRA_SCOPE_DOMAINS = %q, want %q", approvedDomains, "xxx.com,"+reconCSV)
 	}
-	if got := envVal(proxyEnvs[2], "UMBRA_SCOPE_DOMAINS"); got != "" {
-		t.Fatalf("revoked UMBRA_SCOPE_DOMAINS = %q, want empty", got)
+	if got := envVal(proxyEnvs[2], "UMBRA_SCOPE_DOMAINS"); got != reconCSV {
+		t.Fatalf("revoked UMBRA_SCOPE_DOMAINS = %q, want %q", got, reconCSV)
 	}
 
 	// Verify umbra-egress-proxy's policy builder accepts xxx.com from that env var and denies other domains.
@@ -151,6 +154,12 @@ func TestDockerBackendRecreatesProxyWhenScopeApproved(t *testing.T) {
 	}
 	if _, err := pol.ResolveAndCheck(ctx, "evil.invalid"); err == nil {
 		t.Fatalf("recreated proxy policy unexpectedly allowed evil.invalid")
+	}
+	// The OSINT infra hosts remain reachable regardless of target scope.
+	for _, host := range reconInfraDomains {
+		if _, err := pol.ResolveAndCheck(ctx, host); err != nil {
+			t.Fatalf("recreated proxy policy should allow recon host %q: %v", host, err)
+		}
 	}
 }
 
