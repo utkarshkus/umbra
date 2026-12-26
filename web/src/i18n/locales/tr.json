@@ -3075,5 +3075,6 @@
   "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.": "Bir proxy kayıtlı (gizli). Değiştirmek için yeni bir adres yazın veya doğrudan bağlantı için Temizle'ye basın.",
   "Export JSON": "JSON dışa aktar",
   "Export PNG": "PNG dışa aktar",
-  "Large graph: PNG exported at {percent}% scale": "Büyük grafik: PNG %{percent} ölçekte dışa aktarıldı"
+  "Large graph: PNG exported at {percent}% scale": "Büyük grafik: PNG %{percent} ölçekte dışa aktarıldı",
+  "Re-arrange": "Yeniden düzenle"
 }
