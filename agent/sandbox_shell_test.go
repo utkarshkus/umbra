@@ -230,7 +230,7 @@ func TestSandboxShellEnforcesMaxSessionsCap(t *testing.T) {
 			if slices.Contains(req.Argv, "list-sessions") {
 				var lines []string
 				for i := 1; i <= sandboxShellMaxSessions; i++ {
-					lines = append(lines, "s"+string(rune('0'+i))+"\t0\tbash")
+					lines = append(lines, "s"+string(rune('0'+i))+tmuxFieldSep+"0"+tmuxFieldSep+"bash")
 				}
 				return sandbox.ExecResponse{Stdout: strings.Join(lines, "\n")}, nil
 			}
@@ -270,7 +270,7 @@ func TestSandboxShellFullLifecycleUsesExactTargetsAndHexSend(t *testing.T) {
 				}
 				var lines []string
 				for sid := range sessions {
-					lines = append(lines, sid+"\t0\tpython3")
+					lines = append(lines, sid+tmuxFieldSep+"0"+tmuxFieldSep+"python3")
 				}
 				return sandbox.ExecResponse{Stdout: strings.Join(lines, "\n")}, nil
 			case slices.Contains(req.Argv, "new-session"):

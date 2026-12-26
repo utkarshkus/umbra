@@ -97,13 +97,11 @@ ARG DALFOX_SHA256_ARM64=fd56b0b7da2d06868cd73b504f41d21314629feffcd5bdc97718db1c
 ARG SQLMAP_VERSION=1.9.9
 ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
 # testssl.sh (TLS/cipher/protocol posture; skills/tls-recon). A pinned git tag +
-# vendored etc/ data: no runtime fetch. TESTSSL_COMMIT locks the tag to an
-# immutable commit the same way SQLMAP_COMMIT does; leave it empty to pin by tag
-# only (the build prints the resolved commit so it can be captured and locked).
-# VERIFY BEFORE MERGE: confirm the tag and set the commit, e.g.
-#   gh api repos/testssl/testssl.sh/tags --jq '.[]|select(.name=="3.2.1").commit.sha'
-ARG TESTSSL_VERSION=3.2.1
-ARG TESTSSL_COMMIT=
+# vendored etc/ data: no runtime fetch. Upstream tags carry a leading v. The
+# commit is asserted the same way SQLMAP_COMMIT is, so a moved tag fails the
+# build. Keep both in sync with Dockerfile.worker (sandbox/dockerfile_pins_test.go).
+ARG TESTSSL_VERSION=v3.2.1
+ARG TESTSSL_COMMIT=b6a951d40a5e9d32c51c54b2ebcfaa044d3d9efa
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -150,15 +148,11 @@ RUN set -eux; \
 
 # testssl.sh: pinned shallow clone of a release tag, same model as sqlmap. The
 # script resolves its etc/ data relative to its own location, so the whole
-# checkout is kept under /opt/testssl. TESTSSL_COMMIT, when set, is asserted; the
-# resolved commit is always printed so a tag-only pin can be hardened to it.
+# checkout is kept under /opt/testssl.
 RUN set -eux; \
     git clone --quiet --depth 1 --branch "$TESTSSL_VERSION" https://github.com/testssl/testssl.sh /opt/testssl; \
     commit="$(git -C /opt/testssl rev-parse HEAD)"; \
-    echo "testssl.sh $TESTSSL_VERSION resolved to commit $commit"; \
-    if [ -n "$TESTSSL_COMMIT" ] && [ "$commit" != "$TESTSSL_COMMIT" ]; then \
-      echo "testssl commit mismatch: want $TESTSSL_COMMIT got $commit" >&2; exit 1; \
-    fi; \
+    if [ "$commit" != "$TESTSSL_COMMIT" ]; then echo "testssl commit mismatch: want $TESTSSL_COMMIT got $commit" >&2; exit 1; fi; \
     test -x /opt/testssl/testssl.sh; \
     rm -rf /opt/testssl/.git
 
@@ -186,6 +180,28 @@ RUN set -eux; \
     echo "baked nuclei templates: $count"; \
     test "$count" -gt 10000
 
+# -------------------------------------------------------------- netexec ---
+# netexec (nxc): AD / SMB / LDAP / WinRM / MSSQL enumeration and auth testing
+# (skills/netexec), in its own venv to isolate it from the image python. PyPI
+# dependencies are hash-locked, git ones pinned by commit. Built in a stage of its
+# own because arc4 (C) and aardwolf (Rust) have no arm64 wheels; cargo-web is
+# Debian's current Rust, the stock cargo cannot read aardwolf's lock file. The venv
+# is copied into the runtime stage, which has the same base image and python.
+# `nxc --version` exits 1 in this release, so the check reads its output.
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS netexec
+ARG NETEXEC_VERSION=1.3.0
+COPY requirements-netexec.lock requirements-netexec-git.txt /tmp/
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates cargo-web gcc git libc6-dev libffi-dev; \
+    python -m venv /opt/netexec; \
+    /opt/netexec/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements-netexec.lock; \
+    /opt/netexec/bin/pip install --no-cache-dir --no-deps -r /tmp/requirements-netexec-git.txt; \
+    /opt/netexec/bin/pip check; \
+    home="$(mktemp -d)"; \
+    out="$(HOME="$home" /opt/netexec/bin/nxc --version 2>&1 || true)"; \
+    case "$out" in *"${NETEXEC_VERSION} "*) echo "netexec ${NETEXEC_VERSION} installed" ;; *) echo "unexpected nxc --version output: $out" >&2; exit 1 ;; esac
+
 # ---------------------------------------------------------------- runtime ---
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 ARG TARGETARCH
@@ -196,7 +212,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       arp-scan arping fping iproute2 netdiscover net-tools nfs-common \
       python3-impacket python3-paramiko python3-scapy rpcbind sqlite3 xxd \
       hashcat hydra john ncrack openssh-client ssh-audit sshpass \
-      ldap-utils binwalk proxychains-ng \
+      ldap-utils binwalk proxychains-ng bsdextrautils openssl procps \
     && rm -rf /var/lib/apt/lists/*
 # Python packages needed by agent-generated scripts
 RUN pip install --no-cache-dir --break-system-packages \
@@ -310,19 +326,7 @@ RUN set -eux; \
     bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
     ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }
 
-# netexec (nxc): AD / SMB / LDAP / WinRM / MSSQL enumeration and auth testing
-# (skills/netexec). Own venv to isolate it from the image python, same as bbot.
-# Its protocol modules are bundled; it needs no runtime pip. The agent reaches it
-# only through the proxied `nxc` / `netexec` wrappers (raw sockets via the SOCKS5
-# relay). VERIFY BEFORE MERGE: confirm the version resolves on PyPI and, as a
-# follow-up hardening, pin a fully hashed lock the way requirements-bbot.lock does.
-#   pip index versions netexec
-ARG NETEXEC_VERSION=1.3.0
-RUN set -eux; \
-    python -m venv /opt/netexec; \
-    /opt/netexec/bin/pip install --no-cache-dir "netexec==${NETEXEC_VERSION}"; \
-    /opt/netexec/bin/nxc --version >/dev/null; \
-    echo "netexec ${NETEXEC_VERSION} installed"
+COPY --from=netexec /opt/netexec /opt/netexec
 
 # Worker tool wrappers (scripts/worker): umbra-proxychains routes raw-protocol
 # tools through the SOCKS5 relay; testssl and nxc/netexec shadow the real binaries
@@ -334,7 +338,7 @@ RUN set -eux; \
     ln -s /usr/local/bin/testssl /usr/local/bin/testssl.sh; \
     command -v proxychains4 >/dev/null; \
     /opt/testssl/testssl.sh --version >/dev/null; \
-    ldapsearch -VV 2>/dev/null | head -1 || true; \
+    command -v ldapsearch >/dev/null; \
     binwalk --help >/dev/null
 
 # Preinstall Playwright MCP and CLI (globally) so no network download is needed at runtime.

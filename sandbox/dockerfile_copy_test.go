@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,6 +28,10 @@ func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
 		{"Dockerfile.worker", []string{"cmd/umbra-exec-wrap", "cmd/umbra-nmap", "cmd/umbra-adb-relay", "cmd/umbra-adb-broker", "cmd/umbra-adb", "cmd/umbra-android-surface"}},
 		{"Dockerfile.mcp-rea", []string{"cmd/umbra-mcp-bridge", "cmd/umbra-exec-wrap", "cmd/umbra-adb-broker", "cmd/umbra-adb"}},
 	}
+	// Import path prefix -> directory: this module, and the modules that go.mod
+	// replaces with a directory of this repository.
+	dirs := localModules(t)
+	dirs[module] = "."
 	for _, tc := range cases {
 		t.Run(tc.dockerfile, func(t *testing.T) {
 			copied := dockerfileCopySources(t, filepath.Join("..", tc.dockerfile))
@@ -42,7 +47,7 @@ func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
 				if !copiedDir(copied, dir) {
 					t.Errorf("%s builds %s but does not COPY it into the build stage", tc.dockerfile, dir)
 				}
-				queue = append(queue, moduleImports(t, filepath.Join("..", filepath.FromSlash(dir)), module)...)
+				queue = append(queue, moduleImports(t, filepath.Join("..", filepath.FromSlash(dir)), dirs)...)
 			}
 		})
 	}
@@ -89,9 +94,24 @@ func copiedDir(copied []string, dir string) bool {
 	return false
 }
 
-// moduleImports returns the module-relative directories imported by the
-// non-test Go files in dir, whatever their build constraints.
-func moduleImports(t *testing.T, dir, module string) []string {
+// localModules returns the modules that go.mod replaces with a local directory.
+func localModules(t *testing.T) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?m)^(?:replace)?\s*(\S+)(?: v\S+)? => \./(\S+)`).FindAllStringSubmatch(string(raw), -1) {
+		out[m[1]] = path.Clean(m[2])
+	}
+	return out
+}
+
+// moduleImports returns the repository-relative directories of the packages in
+// modules imported by the non-test Go files in dir, whatever their build
+// constraints.
+func moduleImports(t *testing.T, dir string, modules map[string]string) []string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
@@ -115,8 +135,10 @@ func moduleImports(t *testing.T, dir, module string) []string {
 			if err != nil {
 				t.Fatalf("%s: import %s: %v", f, imp.Path.Value, err)
 			}
-			if rel, ok := strings.CutPrefix(p, module+"/"); ok {
-				out = append(out, rel)
+			for module, root := range modules {
+				if rel, ok := strings.CutPrefix(p+"/", module+"/"); ok {
+					out = append(out, path.Join(root, rel))
+				}
 			}
 		}
 	}
