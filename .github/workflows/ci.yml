@@ -77,6 +77,7 @@ jobs:
               - '.dockerignore'
               - 'requirements-*'
               - 'scripts/worker/**'
+              - 'scripts/test-worker-relay.sh'
               - 'sandbox/rea/**'
               - 'jepa_service/requirements.lock'
               - 'go.mod'
