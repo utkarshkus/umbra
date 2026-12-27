@@ -6,5 +6,54 @@
 # failure for a TLS finding. All target connections go through the SOCKS5 raw-TCP
 # relay via umbra-proxychains, so testssl sees the target's real certificate,
 # protocol versions and cipher suites, and the handshake is recorded as evidence.
+#
+# testssl resolves the target itself with dig, over UDP, which the worker has no
+# route for. For a target given by name, a proxychains4-daemon hands out a
+# placeholder address for it, and every connection to that address asks the relay
+# for the name. The relay resolves it, so the egress policy sees the real name.
 set -eu
-exec umbra-proxychains /opt/testssl/testssl.sh --connect-timeout 10 --openssl-timeout 10 "$@"
+real=/opt/testssl/testssl.sh
+set -- --connect-timeout 10 --openssl-timeout 10 "$@"
+
+# The target is the last argument: [scheme://]host[:port][/path].
+name=
+own_ip=
+for arg in "$@"; do
+  name=$arg
+  case "$arg" in --ip | --ip=*) own_ip=1 ;; esac
+done
+name=${name#*://}
+name=${name%%/*}
+case "$name" in \[*) name= ;; esac
+name=${name%:*}
+case "$name" in
+  "" | -* | localhost | *[!A-Za-z0-9._-]*) name= ;;
+  *[!0-9.]*) : ;;
+  *) name= ;;              # an IPv4 address
+esac
+if [ -z "$name" ] || [ -n "$own_ip" ] || [ -z "${ALL_PROXY:-${all_proxy:-}}" ]; then
+  exec umbra-proxychains "$real" "$@"
+fi
+
+dir=$(mktemp -d)
+daemon=
+trap '[ -z "$daemon" ] || kill "$daemon" 2>/dev/null || true; rm -rf "$dir"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+export UMBRA_PROXYCHAINS_DNS_PORT=$((20000 + $$ % 20000)) TMPDIR="$dir"
+proxychains4-daemon -i 127.0.0.1 -p "$UMBRA_PROXYCHAINS_DNS_PORT" >/dev/null 2>&1 &
+daemon=$!
+
+addr=
+for _ in 1 2 3 4 5; do
+  addr=$(umbra-proxychains getent ahostsv4 "$name" 2>/dev/null | awk 'NR==1 {print $1}') || addr=
+  [ -z "$addr" ] || break
+  sleep 0.2
+done
+if [ -z "$addr" ]; then
+  echo "testssl: could not map '$name' for the relay. Nothing ran; any result would be INCONCLUSIVE." >&2
+  exit 3
+fi
+rc=0
+umbra-proxychains "$real" --ip="$addr" "$@" || rc=$?
+exit "$rc"

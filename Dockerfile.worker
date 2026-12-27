@@ -49,6 +49,133 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/umbra-adb \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/umbra-android-surface ./cmd/umbra-android-surface
 
+# Recon/web tools, fetched here rather than copied from the panel image: the
+# release builds this image on its own runner, where no panel image exists. Same
+# stage as in Dockerfile; keep every ARG in sync with it
+# (TestWorkerDockerfileToolPinsMatchMainDockerfile).
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS tools
+ARG TARGETARCH
+ARG NUCLEI_VERSION=v3.11.1
+ARG NUCLEI_SHA256_AMD64=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
+ARG NUCLEI_SHA256_ARM64=8044e3d9768ba0a744b2872c1a87e813006f013da97ca9f50f7661a4203bec07
+ARG HTTPX_VERSION=v1.12.0
+ARG HTTPX_SHA256_AMD64=9d8439e8b6c9aa7d1e2314817a392e00d5178da3af5652f7475f88868f418f76
+ARG HTTPX_SHA256_ARM64=fd7b123c1dfbc3d69f19f524e4eebcd6ec06b9a6cbd56813c76f11645197331e
+ARG SUBFINDER_VERSION=v2.17.0
+ARG SUBFINDER_SHA256_AMD64=a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37
+ARG SUBFINDER_SHA256_ARM64=24913d49dddc1d3a5e99a4a7580da5be980959b9415b96f52c4f7f4124392190
+ARG KATANA_VERSION=v1.8.0
+ARG KATANA_SHA256_AMD64=cb027ae99d0757061b70c07a15c7a80f62c5a535ab52c4a329f80c4b0a7309d2
+ARG KATANA_SHA256_ARM64=80e269210727a855511ffac8dfb01297b2344742acec71a35e8ba4a67a90f0f2
+ARG DALFOX_VERSION=v3.2.4
+ARG DALFOX_SHA256_AMD64=c11cfd2f8261973f0a2a2a1eba5a147ce77712a29acfa6343f9847fb8bb7eca2
+ARG DALFOX_SHA256_ARM64=fd56b0b7da2d06868cd73b504f41d21314629feffcd5bdc97718db1c9dd2fa70
+ARG SQLMAP_VERSION=1.9.9
+ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
+# testssl.sh (TLS/cipher/protocol posture; skills/tls-recon). A pinned git tag +
+# vendored etc/ data: no runtime fetch. Upstream tags carry a leading v. The
+# commit is asserted the same way SQLMAP_COMMIT is, so a moved tag fails the
+# build. Keep both in sync with Dockerfile (sandbox/dockerfile_pins_test.go).
+ARG TESTSSL_VERSION=v3.2.1
+ARG TESTSSL_COMMIT=b6a951d40a5e9d32c51c54b2ebcfaa044d3d9efa
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl git unzip \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) PD_ARCH=amd64; DALFOX_ARCH=x86_64; \
+             NUCLEI_SUM="$NUCLEI_SHA256_AMD64"; HTTPX_SUM="$HTTPX_SHA256_AMD64"; \
+             SUBFINDER_SUM="$SUBFINDER_SHA256_AMD64"; KATANA_SUM="$KATANA_SHA256_AMD64"; \
+             DALFOX_SUM="$DALFOX_SHA256_AMD64" ;; \
+      arm64) PD_ARCH=arm64; DALFOX_ARCH=aarch64; \
+             NUCLEI_SUM="$NUCLEI_SHA256_ARM64"; HTTPX_SUM="$HTTPX_SHA256_ARM64"; \
+             SUBFINDER_SUM="$SUBFINDER_SHA256_ARM64"; KATANA_SUM="$KATANA_SHA256_ARM64"; \
+             DALFOX_SUM="$DALFOX_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /out; \
+    fetch() { base="$1"; asset="$2"; want="$3"; name="$4"; \
+      rm -rf /tmp/t; mkdir -p /tmp/t/x; \
+      curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$base/$asset" -o "/tmp/t/$asset"; \
+      if [ -z "$want" ]; then echo "no pinned digest for $asset" >&2; exit 1; fi; \
+      got="$(sha256sum "/tmp/t/$asset" | cut -d' ' -f1)"; \
+      if [ "$want" != "$got" ]; then echo "checksum mismatch for $asset: want $want got $got" >&2; exit 1; fi; \
+      case "$asset" in *.zip) unzip -q "/tmp/t/$asset" -d /tmp/t/x ;; *) tar -xzf "/tmp/t/$asset" -C /tmp/t/x ;; esac; \
+      find /tmp/t/x -type f -name "$name" -exec install -m 0755 {} /out/ \; ; \
+      [ -x "/out/$name" ] || { echo "$name not found in $asset" >&2; exit 1; }; \
+      rm -rf /tmp/t; }; \
+    gh="https://github.com"; \
+    fetch "$gh/projectdiscovery/nuclei/releases/download/$NUCLEI_VERSION" \
+      "nuclei_${NUCLEI_VERSION#v}_linux_${PD_ARCH}.zip" "$NUCLEI_SUM" nuclei; \
+    fetch "$gh/projectdiscovery/httpx/releases/download/$HTTPX_VERSION" \
+      "httpx_${HTTPX_VERSION#v}_linux_${PD_ARCH}.zip" "$HTTPX_SUM" httpx; \
+    fetch "$gh/projectdiscovery/subfinder/releases/download/$SUBFINDER_VERSION" \
+      "subfinder_${SUBFINDER_VERSION#v}_linux_${PD_ARCH}.zip" "$SUBFINDER_SUM" subfinder; \
+    fetch "$gh/projectdiscovery/katana/releases/download/$KATANA_VERSION" \
+      "katana_${KATANA_VERSION#v}_linux_${PD_ARCH}.zip" "$KATANA_SUM" katana; \
+    fetch "$gh/hahwul/dalfox/releases/download/$DALFOX_VERSION" \
+      "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz" "$DALFOX_SUM" dalfox; \
+    git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
+    commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
+    if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
+    rm -rf /opt/sqlmap/.git
+
+# testssl.sh: pinned shallow clone of a release tag, same model as sqlmap. The
+# script resolves its etc/ data relative to its own location, so the whole
+# checkout is kept under /opt/testssl.
+RUN set -eux; \
+    git clone --quiet --depth 1 --branch "$TESTSSL_VERSION" https://github.com/testssl/testssl.sh /opt/testssl; \
+    commit="$(git -C /opt/testssl rev-parse HEAD)"; \
+    if [ "$commit" != "$TESTSSL_COMMIT" ]; then echo "testssl commit mismatch: want $TESTSSL_COMMIT got $commit" >&2; exit 1; fi; \
+    test -x /opt/testssl/testssl.sh; \
+    rm -rf /opt/testssl/.git
+
+# -------------------------------------------------------- nuclei templates ---
+# nuclei ships no templates in the binary: on first run it clones
+# projectdiscovery/nuclei-templates into $HOME/nuclei-templates. Where the process
+# cannot reach github.com that install fails softly — it logs "nuclei-templates are
+# not installed, installing...", then "no templates found in path", and exits 0, so a
+# scan starts with an empty template set and looks like a broken tool. That is the
+# normal case behind an egress allowlist, and the case for every agent-run scan: the
+# executor's HOME is /app/data/exec-home, not the root-owned home the image is
+# built with. Bake the set at a fixed path instead, and point nuclei at it with
+# NUCLEI_TEMPLATES_DIR in the runtime stage, so the lookup does not depend on HOME or
+# on which user the process runs as. Tag and commit are both pinned and asserted: a
+# moved tag fails the build rather than silently changing the template set.
+ARG NUCLEI_TEMPLATES_VERSION=v10.5.1
+ARG NUCLEI_TEMPLATES_COMMIT=79fb682760ab3d5b0e22afbb44709353cbebf023
+RUN set -eux; \
+    git clone --quiet --depth 1 --branch "$NUCLEI_TEMPLATES_VERSION" \
+      https://github.com/projectdiscovery/nuclei-templates /opt/nuclei-templates; \
+    commit="$(git -C /opt/nuclei-templates rev-parse HEAD)"; \
+    if [ "$commit" != "$NUCLEI_TEMPLATES_COMMIT" ]; then echo "nuclei-templates commit mismatch: want $NUCLEI_TEMPLATES_COMMIT got $commit" >&2; exit 1; fi; \
+    rm -rf /opt/nuclei-templates/.git; \
+    count="$(find /opt/nuclei-templates -name '*.yaml' | wc -l)"; \
+    echo "baked nuclei templates: $count"; \
+    test "$count" -gt 10000
+
+# -------------------------------------------------------------- netexec ---
+# netexec (nxc): AD / SMB / LDAP / WinRM / MSSQL enumeration and auth testing
+# (skills/netexec), in its own venv to isolate it from the image python. PyPI
+# dependencies are hash-locked, git ones pinned by commit. Built in a stage of its
+# own because arc4 (C) and aardwolf (Rust) have no arm64 wheels; cargo-web is
+# Debian's current Rust, the stock cargo cannot read aardwolf's lock file. The venv
+# is copied into the runtime stage, which has the same base image and python.
+# `nxc --version` exits 1 in this release, so the check reads its output.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS netexec
+ARG NETEXEC_VERSION=1.3.0
+COPY requirements-netexec.lock requirements-netexec-git.txt /tmp/
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates cargo-web gcc git libc6-dev libffi-dev python3-dev python3-venv; \
+    python3 -m venv /opt/netexec; \
+    /opt/netexec/bin/pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements-netexec.lock; \
+    /opt/netexec/bin/pip install --no-cache-dir --no-deps -r /tmp/requirements-netexec-git.txt; \
+    /opt/netexec/bin/pip check; \
+    home="$(mktemp -d)"; \
+    out="$(HOME="$home" /opt/netexec/bin/nxc --version 2>&1 || true)"; \
+    case "$out" in *"${NETEXEC_VERSION} "*) echo "netexec ${NETEXEC_VERSION} installed" ;; *) echo "unexpected nxc --version output: $out" >&2; exit 1 ;; esac
+
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
 # Keep these version/checksum values in sync with Dockerfile.mcp-rea; the
@@ -97,13 +224,14 @@ RUN set -eux; \
     frida --version; \
     frida-ps --version
 
-# Extra recon packages, best-effort: a name missing from bookworm is skipped
-# instead of failing the whole image (nikto is not in Debian; use nuclei).
+# Extra recon packages (nikto is not in Debian; use nuclei). A package that does
+# not install fails the build, so an image never ships with a tool missing.
+# bsdextrautils (hexdump) and openssl are what testssl needs.
 RUN set -eux; \
     apt-get update; \
-    for pkg in dirb hydra whatweb wafw00f dnsrecon sslscan whois unzip; do \
-      apt-get install -y --no-install-recommends "$pkg" || echo "SKIP: $pkg unavailable"; \
-    done; \
+    apt-get install -y --no-install-recommends \
+      binwalk bsdextrautils dirb dnsrecon hydra ldap-utils openssl proxychains4 \
+      sslscan unzip wafw00f whatweb whois; \
     find / -xdev -perm /6000 -type f -exec chmod a-s {} + ; \
     rm -rf /var/lib/apt/lists/*
 
@@ -153,13 +281,25 @@ RUN chmod 0755 /usr/local/bin/umbra-android-surface
 COPY --from=wrap-build /out/ffuf /usr/local/bin/ffuf
 RUN chmod 0755 /usr/local/bin/ffuf
 
-# Recon/web tooling: static Go binaries + sqlmap + nuclei templates, copied from
-# the already-built panel image (umbra:local) so they match this architecture.
-# (ffuf comes from wrap-build above.)
-COPY --from=umbra:local /usr/local/bin/nuclei /usr/local/bin/httpx /usr/local/bin/dalfox /usr/local/bin/subfinder /usr/local/bin/katana /usr/local/bin/
-COPY --from=umbra:local /opt/sqlmap /opt/sqlmap
-COPY --from=umbra:local /opt/nuclei-templates /opt/nuclei-templates
-RUN ln -sf /opt/sqlmap/sqlmap.py /usr/local/bin/sqlmap
+# Recon/web tooling from the tools and netexec stages (ffuf comes from wrap-build).
+COPY --from=tools /out/ /usr/local/bin/
+COPY --from=tools /opt/sqlmap /opt/sqlmap
+COPY --from=tools /opt/testssl /opt/testssl
+COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
+COPY --from=netexec /opt/netexec /opt/netexec
+# Not a symlink: sqlmap.py asks env for "python", and this image has only python3.
+RUN printf '#!/bin/sh\nexec python3 /opt/sqlmap/sqlmap.py "$@"\n' > /usr/local/bin/sqlmap \
+ && chmod 0755 /usr/local/bin/sqlmap
+
+# testssl and nxc on PATH are wrappers that go through the SOCKS5 relay
+# (scripts/worker/umbra-proxychains); the real binaries stay off PATH.
+COPY scripts/worker/umbra-proxychains scripts/worker/testssl scripts/worker/nxc /usr/local/bin/
+RUN set -eux; \
+    chmod 0755 /usr/local/bin/umbra-proxychains /usr/local/bin/testssl /usr/local/bin/nxc; \
+    ln -s nxc /usr/local/bin/netexec; \
+    ln -s testssl /usr/local/bin/testssl.sh; \
+    command -v proxychains4 >/dev/null; \
+    /opt/testssl/testssl.sh --version >/dev/null
 
 # Bundled ffuf wordlists: the agent runs in this image, not in the panel.
 COPY wordlists/ /opt/wordlists/

@@ -61,8 +61,10 @@ for set in "${SETS[@]}"; do
 		render -f "$f" --kube-version "$v" | cmp -s - "$r" || fail "render $set $v: output differs between two runs"
 		# kubeconform retries each download itself; a schema it still could
 		# not fetch is fetched again on the next try (the cache keeps the rest).
+		# raw.githubusercontent.com can refuse downloads for over 30 seconds, so
+		# wait up to 150 in all. Any other failure is final at once.
 		ok=0
-		for try in 1 2 3; do
+		for try in 1 2 3 4 5 6; do
 			if "$KUBECONFORM" -strict -summary -kubernetes-version "$v" -cache "$OUT/kc-cache" \
 				-schema-location "$SCHEMAS/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
 				"$r" >"$r.kc" 2>&1; then
@@ -70,7 +72,7 @@ for set in "${SETS[@]}"; do
 				break
 			fi
 			grep -qE 'failed downloading schema|error while downloading schema' "$r.kc" || break
-			[ "$try" = 3 ] || sleep $((try * 10))
+			[ "$try" = 6 ] || sleep $((try * 10))
 		done
 		[ "$ok" = 1 ] || fail "kubeconform $set $v: $(grep -v '^Summary' "$r.kc" | head -5)"
 		echo "$set $v: $(tail -1 "$r.kc")"

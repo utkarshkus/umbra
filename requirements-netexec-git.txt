@@ -1,0 +1,5 @@
+# netexec is not published on PyPI. It and the dependencies it declares by git URL
+# are pinned to commits and installed with --no-deps after requirements-netexec.lock.
+impacket @ git+https://github.com/fortra/impacket.git@b2a46ae1482c36c696c71ca83e406fcfe0b6b071
+netexec @ git+https://github.com/Pennyw0rth/NetExec@6d4fdfdb2d0088405ea3139f4145f198671a0fda
+pynfsclient @ git+https://github.com/Pennyw0rth/NfsClient@730650439f12eb8b7d9f61c0019840e29cba4b77

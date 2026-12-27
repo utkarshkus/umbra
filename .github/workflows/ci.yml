@@ -26,6 +26,7 @@ jobs:
       shell: ${{ steps.filter.outputs.shell }}
       helm: ${{ steps.filter.outputs.helm }}
       jepa: ${{ steps.filter.outputs.jepa }}
+      images: ${{ steps.filter.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push'
@@ -69,6 +70,19 @@ jobs:
               - 'jepa/testdata/wire/**'
               - 'Dockerfile.jepa'
               - '.github/**'
+            # What the image builds install or copy. The Go sources they compile are
+            # covered by the go jobs and sandbox/dockerfile_copy_test.go.
+            images:
+              - 'Dockerfile*'
+              - '.dockerignore'
+              - 'requirements-*'
+              - 'scripts/worker/**'
+              - 'sandbox/rea/**'
+              - 'jepa_service/requirements.lock'
+              - 'go.mod'
+              - 'go.sum'
+              - 'web/package-lock.json'
+              - '.github/workflows/ci.yml'
             # Added files too: a new top-level directory must appear in the bot summary.
             shell:
               - '**/*.sh'
@@ -316,7 +330,7 @@ jobs:
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (intentional A && B || C chains in
       # update.sh, an unquoted glob in backup.sh's prune), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/check-migration-overlap.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh
+      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/check-migration-overlap.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh scripts/test-worker-relay.sh scripts/worker/umbra-proxychains scripts/worker/testssl scripts/worker/nxc deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh
       - run: bash scripts/test-verify.sh
       - run: bash scripts/test-backup-env.sh
       - run: bash scripts/test-rotate-secrets.sh
@@ -486,6 +500,37 @@ jobs:
       - run: npm run test:query
       - run: npm run test:rtl
       - run: npm run build:static
+
+  # Every image, built as install.sh and release.yml build it, and never pushed.
+  # Unit tests do not see a tag or package that no longer exists upstream. The
+  # panel and the worker carry the third-party tools, so they are built on arm64
+  # as well, natively: the release publishes both platforms.
+  images:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.images == 'true') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.worker]
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        include:
+          - { dockerfile: Dockerfile.runner, runner: ubuntu-latest }
+          - { dockerfile: Dockerfile.egress-proxy, runner: ubuntu-latest }
+          - { dockerfile: Dockerfile.mcp-rea, runner: ubuntu-latest }
+          - { dockerfile: Dockerfile.jepa, runner: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: docker build --progress plain -f "$DOCKERFILE" -t umbra-ci:test .
+      - name: Test the relay wrappers in the worker image
+        if: matrix.dockerfile == 'Dockerfile.worker'
+        run: bash scripts/test-worker-relay.sh umbra-ci:test
 
   python:
     needs: changes

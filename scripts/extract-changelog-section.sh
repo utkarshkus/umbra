@@ -19,7 +19,9 @@ awk -v head="## [$version]" '
   {
     sub(/$/, "") # tolerate a CRLF checkout
     line = $0
-    sub(/^ ? ? ?/, "", line)
+    # Up to three leading spaces. Not / ? ? ?/: mawk strips only one of two.
+    match(line, /^ */)
+    if (RLENGTH <= 3) line = substr(line, RLENGTH + 1)
     if (match(line, /^(```+|~~~+)/)) {
       marker = substr(line, 1, RLENGTH)
       info = substr(line, RLENGTH + 1)
