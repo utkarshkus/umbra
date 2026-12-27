@@ -161,6 +161,10 @@ func TestDockerBackendRecreatesProxyWhenScopeApproved(t *testing.T) {
 			t.Fatalf("recreated proxy policy should allow recon host %q: %v", host, err)
 		}
 	}
+	// A DNS-over-HTTPS resolver would answer for names outside the scope.
+	if _, err := pol.ResolveAndCheck(ctx, "dns.google"); err == nil {
+		t.Fatal("recreated proxy policy allows dns.google without an approved scope")
+	}
 }
 
 func TestDockerBackendRefreshesProxyAddrAfterRestart(t *testing.T) {
