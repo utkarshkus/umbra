@@ -1507,16 +1507,17 @@ func captureExecEnv(env map[string]string, capture, chained, mounted bool, proxy
 	return out
 }
 
+// reconInfraDomains are read-only OSINT hosts (certificate transparency) that
+// every task's worker may reach for passive enumeration. They widen the egress
+// proxy allowlist ONLY and are never added to the task's target scope. Do not add
+// a DNS-over-HTTPS resolver: it carries queries for any name, which gives a task
+// a channel to hosts outside its scope.
+var reconInfraDomains = []string{"crt.sh"}
+
 // scopeFingerprint identifies the egress policy a proxy was built for. Fields
 // are length-prefixed: joining with "," and "|" let two different policies
 // (["a,b"] and ["a","b"], or a pattern containing the separator) hash the same,
 // so a changed scope could keep the old proxy and the change would not apply.
-// reconInfraDomains are read-only OSINT infrastructure hosts (certificate
-// transparency, DNS-over-HTTPS) that every task's worker may reach for passive
-// enumeration. They widen the egress proxy allowlist ONLY and are never added
-// to the task's target scope.
-var reconInfraDomains = []string{"crt.sh", "dns.google"}
-
 func scopeFingerprint(domains, cidrs []string, deny []DenyRule) string {
 	d := append([]string(nil), domains...)
 	c := append([]string(nil), cidrs...)

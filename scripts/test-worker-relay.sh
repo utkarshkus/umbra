@@ -65,6 +65,9 @@ worker() {
     --tmpfs /home/exec:rw,nosuid,uid=10001,gid=10001,mode=0700 \
     -e "ALL_PROXY=socks5h://$id-relay:1080" "$image" timeout 120 "$@" 2>&1 || true
 }
+# Capture before matching: in a pipe, grep -q exits at the first match, and
+# pipefail then reports the writer killed by SIGPIPE as a missing line.
+relayed() { local log; log=$(docker logs "$id-relay" 2>&1); grep -qxF "$1" <<<"$log"; }
 fail() { echo "FAIL: $1"; echo "$2" | tail -40; docker logs "$id-relay" 2>&1 | tail; exit 1; }
 
 for _ in $(seq 1 30); do
@@ -82,16 +85,18 @@ echo "PASS: testssl grades the target's own TLS stack"
 # The worker cannot resolve this name; only the relay can.
 out=$(worker testssl --color 0 --warnings off -p "$id-target:443")
 grep -Eq 'TLS 1\.3 +offered' <<<"$out" || fail "testssl did not grade a target named by hostname" "$out"
-docker logs "$id-relay" 2>&1 | grep -qx "CONNECT $id-target 443" || fail "the relay was not asked for the target by name" "$out"
+relayed "CONNECT $id-target 443" || fail "the relay was not asked for the target by name" "$out"
 echo "PASS: testssl grades a target only the relay can resolve"
 
 # The login fails (the target is no SSH server); the connection is what counts.
 out=$(worker nxc ssh "$id-target" -u user -p pass)
-docker logs "$id-relay" 2>&1 | grep -qx "CONNECT $id-target 22" || fail "nxc did not connect through the relay" "$out"
+relayed "CONNECT $id-target 22" || fail "nxc did not connect through the relay" "$out"
 echo "PASS: nxc reaches the target through the relay"
 
 for tool in nuclei httpx subfinder katana dalfox ffuf; do
-  worker "$tool" -h | grep -qi 'usage\|flags' || fail "$tool does not start" "$(worker "$tool" -h)"
+  out=$(worker "$tool" -h)
+  grep -qi 'usage\|flags' <<<"$out" || fail "$tool does not start" "$out"
 done
-worker sqlmap --version | grep -Eq '^[0-9]+\.[0-9]+' || fail "sqlmap does not start" "$(worker sqlmap --version)"
+out=$(worker sqlmap --version)
+grep -Eq '^[0-9]+\.[0-9]+' <<<"$out" || fail "sqlmap does not start" "$out"
 echo "PASS: the bundled recon tools start under uid 10001"
