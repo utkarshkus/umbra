@@ -289,6 +289,11 @@ func TestTimedOutTaskRevivalResetsClockAndSettlingAcrossFIFO(t *testing.T) {
 	if err := m.ApplyTaskPause(holder.ID); err != nil {
 		t.Fatal(err)
 	}
+	// That context also ends the new deadline coordinator at once. Its exit needs
+	// this lock to clear the marker, so hold it until the marker is checked.
+	timeoutMu := s.engine.taskTimeoutMu(task.ID)
+	timeoutMu.Lock()
+	defer timeoutMu.Unlock()
 	s.reconcileConcurrency()
 	runningState := task.lifecycleSnapshot()
 	if runningState.Queued || runningState.Paused || s.engine.IsPaused(task.ID) || s.engine.isSettling(task.ID) {
