@@ -188,7 +188,7 @@ RUN set -eux; \
 # Debian's current Rust, the stock cargo cannot read aardwolf's lock file. The venv
 # is copied into the runtime stage, which has the same base image and python.
 # `nxc --version` exits 1 in this release, so the check reads its output.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS netexec
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS netexec
 ARG NETEXEC_VERSION=1.3.0
 COPY requirements-netexec.lock requirements-netexec-git.txt /tmp/
 RUN set -eux; \
@@ -203,7 +203,7 @@ RUN set -eux; \
     case "$out" in *"${NETEXEC_VERSION} "*) echo "netexec ${NETEXEC_VERSION} installed" ;; *) echo "unexpected nxc --version output: $out" >&2; exit 1 ;; esac
 
 # ---------------------------------------------------------------- runtime ---
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 ARG TARGETARCH
 # Common tools: ripgrep / curl / vim, plus a set of recon staples (add/remove as needed).
 RUN apt-get update && apt-get install -y --no-install-recommends \
